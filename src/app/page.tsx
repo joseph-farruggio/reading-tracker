@@ -65,33 +65,38 @@ export default function Home() {
   const [streak, setStreak] = useState(0);
   const [readToday, setReadToday] = useState(false);
   const [currentBooks, setCurrentBooks] = useState<Book[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const [showBookPicker, setShowBookPicker] = useState(false);
   const [justLogged, setJustLogged] = useState<string | null>(null);
 
   useEffect(() => {
-    const stats = getReadingStats();
-    setStreak(stats.currentStreak);
-    setReadToday(hasReadToday());
-    
-    const books = getCurrentlyReading();
-    const sessions = getSessions();
-    
-    const bookLastRead = new Map<string, string>();
-    sessions.forEach(s => {
-      if (s.bookId && (!bookLastRead.has(s.bookId) || s.date > bookLastRead.get(s.bookId)!)) {
-        bookLastRead.set(s.bookId, s.date);
-      }
-    });
-    
-    books.sort((a, b) => {
-      const aDate = bookLastRead.get(a.id) || a.createdAt;
-      const bDate = bookLastRead.get(b.id) || b.createdAt;
-      return bDate.localeCompare(aDate);
-    });
-    
-    setCurrentBooks(books);
-    setLoading(false);
+    try {
+      const stats = getReadingStats();
+      setStreak(stats.currentStreak);
+      setReadToday(hasReadToday());
+      
+      const books = getCurrentlyReading();
+      const sessions = getSessions();
+      
+      const bookLastRead = new Map<string, string>();
+      sessions.forEach(s => {
+        if (s.bookId && (!bookLastRead.has(s.bookId) || s.date > bookLastRead.get(s.bookId)!)) {
+          bookLastRead.set(s.bookId, s.date);
+        }
+      });
+      
+      books.sort((a, b) => {
+        const aDate = bookLastRead.get(a.id) || a.createdAt;
+        const bDate = bookLastRead.get(b.id) || b.createdAt;
+        return bDate.localeCompare(aDate);
+      });
+      
+      setCurrentBooks(books);
+    } catch (e) {
+      console.error('Failed to load reading data:', e);
+    } finally {
+      setMounted(true);
+    }
   }, []);
 
   const handleLogReading = () => {
@@ -122,30 +127,20 @@ export default function Home() {
     setTimeout(() => setJustLogged(null), 2000);
   };
 
-  if (loading) {
-    return (
-      <div className="px-6 pt-16">
-        <div className="space-y-8">
-          <div className="h-48 rounded-3xl bg-parchment/50 dark:bg-white/5 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="px-6 pt-16 space-y-10">
       {/* Streak Hero */}
-      <section className="text-center space-y-6 opacity-0 animate-fade-up">
+      <section className="text-center space-y-6 animate-fade-up">
         <div className="space-y-3">
           <div className="flex items-center justify-center gap-3">
             <StreakFlame active={streak > 0} />
           </div>
           
           <div className="relative">
-            <div className="font-display text-[120px] leading-none tracking-tight text-ink dark:text-cream opacity-0 animate-count-up">
+            <div className="font-display text-[120px] leading-none tracking-tight text-ink dark:text-cream animate-count-up">
               <AnimatedNumber value={streak} />
             </div>
-            <div className="absolute inset-0 font-display text-[120px] leading-none tracking-tight bg-gradient-to-b from-ink via-ink/80 to-ink/40 dark:from-cream dark:via-cream/80 dark:to-cream/40 bg-clip-text text-transparent opacity-0 animate-count-up">
+            <div className="absolute inset-0 font-display text-[120px] leading-none tracking-tight bg-gradient-to-b from-ink via-ink/80 to-ink/40 dark:from-cream dark:via-cream/80 dark:to-cream/40 bg-clip-text text-transparent animate-count-up">
               <AnimatedNumber value={streak} />
             </div>
           </div>
@@ -223,7 +218,7 @@ export default function Home() {
 
       {/* Currently Reading Section */}
       {currentBooks.length > 0 && !showBookPicker && (
-        <section className="space-y-5 opacity-0 animate-fade-up stagger-2">
+        <section className="space-y-5 animate-fade-up stagger-2">
           <h2 className="font-display text-lg text-muted-dark dark:text-muted">
             Currently reading
           </h2>
@@ -238,7 +233,7 @@ export default function Home() {
                 <Link
                   key={book.id}
                   href={`/book/${book.id}`}
-                  className={`block bg-[var(--bg-elevated)] rounded-2xl p-5 border border-[var(--border)] shadow-elevated opacity-0 animate-fade-up active:scale-[0.99] transition-transform ${justLogged === book.id ? 'ring-2 ring-sage' : ''}`}
+                  className={`block bg-[var(--bg-elevated)] rounded-2xl p-5 border border-[var(--border)] shadow-elevated animate-fade-up active:scale-[0.99] transition-transform ${justLogged === book.id ? 'ring-2 ring-sage' : ''}`}
                   style={{ animationDelay: `${0.3 + index * 0.1}s` }}
                 >
                   <div className="flex gap-4">
@@ -298,7 +293,7 @@ export default function Home() {
 
       {/* Empty State */}
       {currentBooks.length === 0 && (
-        <section className="text-center py-8 opacity-0 animate-fade-up stagger-2">
+        <section className="text-center py-8 animate-fade-up stagger-2">
           <p className="text-muted mb-5 font-display text-lg italic">
             Nothing on your nightstand
           </p>

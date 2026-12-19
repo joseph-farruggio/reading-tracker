@@ -8,7 +8,7 @@ import { getBook, saveBook, deleteBook, markReadToday } from '@/lib/store';
 function BookDetailContent({ id }: { id: string }) {
   const router = useRouter();
   const [book, setBook] = useState<Book | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
@@ -16,14 +16,19 @@ function BookDetailContent({ id }: { id: string }) {
   const [progressAnimating, setProgressAnimating] = useState(false);
 
   useEffect(() => {
-    const foundBook = getBook(id);
-    if (foundBook) {
-      setBook(foundBook);
-      setEditTitle(foundBook.title);
-      setEditAuthor(foundBook.author);
-      setEditPages(foundBook.pageCount?.toString() || '');
+    try {
+      const foundBook = getBook(id);
+      if (foundBook) {
+        setBook(foundBook);
+        setEditTitle(foundBook.title);
+        setEditAuthor(foundBook.author);
+        setEditPages(foundBook.pageCount?.toString() || '');
+      }
+    } catch (e) {
+      console.error('Failed to load book:', e);
+    } finally {
+      setMounted(true);
     }
-    setLoading(false);
   }, [id]);
 
   const handleUpdateProgress = (pages: number) => {
@@ -86,18 +91,7 @@ function BookDetailContent({ id }: { id: string }) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="px-6 pt-14">
-        <div className="space-y-8">
-          <div className="h-6 w-20 rounded bg-parchment/50 dark:bg-white/5 animate-pulse" />
-          <div className="aspect-[2/3] w-36 mx-auto rounded-xl bg-parchment/50 dark:bg-white/5 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!book) {
+  if (!mounted || !book) {
     return (
       <div className="px-6 pt-14 text-center">
         <p className="text-muted font-display italic">Book not found</p>
@@ -118,7 +112,7 @@ function BookDetailContent({ id }: { id: string }) {
   return (
     <div className="px-6 pt-14 space-y-8">
       {/* Header */}
-      <div className="flex items-center justify-between opacity-0 animate-fade-up">
+      <div className="flex items-center justify-between animate-fade-up">
         <button
           onClick={() => router.back()}
           className="
@@ -154,7 +148,7 @@ function BookDetailContent({ id }: { id: string }) {
       </div>
 
       {/* Cover & Info */}
-      <div className="text-center space-y-5 opacity-0 animate-fade-up stagger-1">
+      <div className="text-center space-y-5 animate-fade-up stagger-1">
         <div className="relative inline-block">
           {book.coverUrl ? (
             <img
@@ -237,7 +231,7 @@ function BookDetailContent({ id }: { id: string }) {
 
       {/* Status */}
       {!editing && (
-        <div className="space-y-3 opacity-0 animate-fade-up stagger-2">
+        <div className="space-y-3 animate-fade-up stagger-2">
           <label className="text-xs font-medium tracking-widest uppercase text-muted">
             Status
           </label>
@@ -264,7 +258,7 @@ function BookDetailContent({ id }: { id: string }) {
 
       {/* Progress */}
       {!editing && book.status === 'reading' && book.pageCount && (
-        <div className="space-y-5 opacity-0 animate-fade-up stagger-3">
+        <div className="space-y-5 animate-fade-up stagger-3">
           <div className="flex items-baseline justify-between">
             <span className="text-xs font-medium tracking-widest uppercase text-muted">
               Progress

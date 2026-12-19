@@ -14,42 +14,31 @@ const TABS: { id: BookStatus | 'all'; label: string }[] = [
 
 export default function Library() {
   const [books, setBooks] = useState<Book[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<BookStatus | 'all'>('all');
 
   useEffect(() => {
-    setBooks(getBooks());
-    setLoading(false);
+    try {
+      setBooks(getBooks());
+    } catch (e) {
+      console.error('Failed to load books:', e);
+    } finally {
+      setMounted(true);
+    }
   }, []);
 
   const filteredBooks = activeTab === 'all'
     ? books
     : books.filter(b => b.status === activeTab);
 
-  if (loading) {
-    return (
-      <div className="px-6 pt-14">
-        <div className="space-y-6">
-          <div className="h-8 w-24 rounded-lg bg-parchment/50 dark:bg-white/5 animate-pulse" />
-          <div className="h-11 rounded-xl bg-parchment/50 dark:bg-white/5 animate-pulse" />
-          <div className="grid grid-cols-3 gap-4">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="aspect-[2/3] rounded-xl bg-parchment/50 dark:bg-white/5 animate-pulse" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="px-6 pt-14 space-y-6">
-      <h1 className="font-display text-3xl text-ink dark:text-cream opacity-0 animate-fade-up">
+      <h1 className="font-display text-3xl text-ink dark:text-cream animate-fade-up">
         Library
       </h1>
 
       {/* Tabs */}
-      <div className="relative opacity-0 animate-fade-up stagger-1">
+      <div className="relative animate-fade-up stagger-1">
         <div className="flex gap-1 p-1.5 bg-parchment/60 dark:bg-white/5 rounded-xl">
           {TABS.map(tab => (
             <button
@@ -78,7 +67,7 @@ export default function Library() {
 
       {/* Books Grid */}
       {filteredBooks.length === 0 ? (
-        <div className="text-center py-16 opacity-0 animate-fade-up stagger-2">
+        <div className="text-center py-16 animate-fade-up stagger-2">
           <p className="text-muted font-display text-lg italic mb-5">
             {activeTab === 'all' 
               ? 'Your library awaits' 
@@ -103,12 +92,12 @@ export default function Library() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-4 opacity-0 animate-fade-up stagger-2">
+        <div className="grid grid-cols-3 gap-4 animate-fade-up stagger-2">
           {filteredBooks.map((book, index) => (
             <Link
               key={book.id}
               href={`/book/${book.id}`}
-              className="group opacity-0 animate-fade-up"
+              className="group animate-fade-up"
               style={{ animationDelay: `${0.2 + index * 0.05}s` }}
             >
               <div className="relative aspect-[2/3] rounded-xl overflow-hidden">

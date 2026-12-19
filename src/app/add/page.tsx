@@ -109,7 +109,7 @@ export default function AddBook() {
   if (mode === 'scan') {
     return (
       <div className="px-6 pt-14 space-y-6">
-        <div className="flex items-center justify-between opacity-0 animate-fade-up">
+        <div className="flex items-center justify-between animate-fade-up">
           <h1 className="font-display text-3xl text-ink dark:text-cream">
             Add book
           </h1>
@@ -123,7 +123,7 @@ export default function AddBook() {
           </Link>
         </div>
 
-        <div className="opacity-0 animate-fade-up stagger-1">
+        <div className="animate-fade-up stagger-1">
           <BarcodeScanner 
             onScan={handleBarcodeScan}
             scanning={scanning && !looking}
@@ -131,7 +131,7 @@ export default function AddBook() {
         </div>
 
         {looking && (
-          <div className="text-center py-4 opacity-0 animate-fade-up">
+          <div className="text-center py-4 animate-fade-up">
             <div className="inline-flex items-center gap-3 px-5 py-3 bg-sage/10 rounded-xl">
               <svg className="w-5 h-5 animate-spin text-sage" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -143,12 +143,12 @@ export default function AddBook() {
         )}
 
         {lookupError && (
-          <p className="text-center text-sm text-ember opacity-0 animate-fade-up">
+          <p className="text-center text-sm text-ember animate-fade-up">
             {lookupError}
           </p>
         )}
 
-        <div className="text-center space-y-4 opacity-0 animate-fade-up stagger-2">
+        <div className="text-center space-y-4 animate-fade-up stagger-2">
           <p className="text-sm text-muted">
             Point camera at ISBN barcode
           </p>
@@ -168,7 +168,7 @@ export default function AddBook() {
   if (mode === 'search') {
     return (
       <div className="px-6 pt-14 space-y-6">
-        <div className="flex items-center justify-between opacity-0 animate-fade-up">
+        <div className="flex items-center justify-between animate-fade-up">
           <button
             onClick={switchToScan}
             className="p-2.5 -ml-2.5 rounded-full text-muted hover:text-ink dark:hover:text-cream hover:bg-parchment/60 dark:hover:bg-white/5 transition-all duration-200"
@@ -190,7 +190,7 @@ export default function AddBook() {
           </Link>
         </div>
 
-        <div className="relative opacity-0 animate-fade-up stagger-1">
+        <div className="relative animate-fade-up stagger-1">
           <svg 
             className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" 
             fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"
@@ -223,7 +223,7 @@ export default function AddBook() {
           )}
         </div>
 
-        <div className="space-y-2 opacity-0 animate-fade-up stagger-2">
+        <div className="space-y-2 animate-fade-up stagger-2">
           {searchResults.map((book, index) => (
             <button
               key={`${book.title}-${index}`}
@@ -279,7 +279,7 @@ export default function AddBook() {
   // Confirm Mode
   return (
     <div className="px-6 pt-14 space-y-8">
-      <div className="flex items-center justify-between opacity-0 animate-fade-up">
+      <div className="flex items-center justify-between animate-fade-up">
         <button
           onClick={() => {
             setMode('scan');
@@ -299,7 +299,7 @@ export default function AddBook() {
       </div>
 
       {/* Book Preview */}
-      <div className="text-center space-y-4 opacity-0 animate-fade-up stagger-1">
+      <div className="text-center space-y-4 animate-fade-up stagger-1">
         <div className="relative inline-block">
           {bookInfo?.coverUrl ? (
             <img
@@ -331,7 +331,7 @@ export default function AddBook() {
       </div>
 
       {/* Status Selection */}
-      <div className="space-y-3 opacity-0 animate-fade-up stagger-2">
+      <div className="space-y-3 animate-fade-up stagger-2">
         <label className="text-xs font-medium tracking-widest uppercase text-muted">
           Add as
         </label>
@@ -368,7 +368,7 @@ export default function AddBook() {
           active:scale-[0.98]
           disabled:opacity-50
           transition-all duration-200
-          opacity-0 animate-fade-up
+          animate-fade-up
         "
         style={{ animationDelay: '0.3s' }}
       >

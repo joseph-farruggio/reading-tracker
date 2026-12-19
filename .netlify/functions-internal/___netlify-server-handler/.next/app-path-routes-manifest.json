@@ -1,0 +1,9 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/add/page": "/add",
+  "/book/[id]/page": "/book/[id]",
+  "/favicon.ico/route": "/favicon.ico",
+  "/library/page": "/library",
+  "/page": "/"
+}
