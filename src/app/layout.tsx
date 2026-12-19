@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navigation } from "@/components/Navigation";
@@ -9,14 +9,16 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
   title: "Reading Tracker",
-  description: "Track your reading habits, build streaks, and organize your library",
+  description: "Track your reading streak",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 export default function RootLayout({
@@ -25,14 +27,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-stone-100 dark:bg-stone-950">
+    <html lang="en" className={`${geistSans.variable} h-full`}>
+      <body className="h-full bg-stone-50 dark:bg-stone-950">
         <AuthProvider>
-          <Navigation />
-          <main className="flex-1">{children}</main>
+          <div className="mx-auto max-w-md min-h-full flex flex-col">
+            <main className="flex-1 pb-20">{children}</main>
+            <Navigation />
+          </div>
         </AuthProvider>
       </body>
     </html>

@@ -2,130 +2,125 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Book, BookStatus } from '@/lib/types';
+import { Book, BookStatus, STATUS_LABELS } from '@/lib/types';
 import { getBooks } from '@/lib/store';
-import { BookCard, BookCardSkeleton } from '@/components/BookCard';
-import { StatusFilter } from '@/components/StatusFilter';
+
+const TABS: (BookStatus | 'all')[] = ['all', 'reading', 'want-to-read', 'read'];
 
 export default function Library() {
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<BookStatus | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<BookStatus | 'all'>('all');
 
   useEffect(() => {
     setBooks(getBooks());
     setLoading(false);
   }, []);
 
-  const filteredBooks = books.filter((book) => {
-    const matchesFilter = filter === 'all' || book.status === filter;
-    const matchesSearch =
-      searchQuery === '' ||
-      book.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      book.author.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesFilter && matchesSearch;
-  });
+  const filteredBooks = activeTab === 'all'
+    ? books
+    : books.filter(b => b.status === activeTab);
 
-  const statusCounts = books.reduce(
-    (acc, book) => {
-      acc[book.status] = (acc[book.status] || 0) + 1;
-      acc.all++;
-      return acc;
-    },
-    { all: 0 } as Record<BookStatus | 'all', number>
-  );
+  const getTabLabel = (tab: BookStatus | 'all') => {
+    if (tab === 'all') return 'All';
+    if (tab === 'want-to-read') return 'Want';
+    return STATUS_LABELS[tab];
+  };
+
+  if (loading) {
+    return (
+      <div className="px-6 pt-12">
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 bg-stone-100 dark:bg-stone-900 rounded-lg w-24" />
+          <div className="h-10 bg-stone-100 dark:bg-stone-900 rounded-xl" />
+          <div className="grid grid-cols-3 gap-3">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <div key={i} className="aspect-[2/3] bg-stone-100 dark:bg-stone-900 rounded-xl" />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-100">
-            Your Library
-          </h1>
-          <p className="text-stone-600 dark:text-stone-400 mt-1">
-            {books.length} {books.length === 1 ? 'book' : 'books'} in your collection
+    <div className="px-6 pt-12 space-y-6">
+      <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-50">
+        Library
+      </h1>
+
+      {/* Tabs */}
+      <div className="flex gap-1 p-1 bg-stone-100 dark:bg-stone-900 rounded-xl">
+        {TABS.map(tab => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
+              activeTab === tab
+                ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-sm'
+                : 'text-stone-500 dark:text-stone-400'
+            }`}
+          >
+            {getTabLabel(tab)}
+          </button>
+        ))}
+      </div>
+
+      {/* Books Grid */}
+      {filteredBooks.length === 0 ? (
+        <div className="text-center py-16">
+          <p className="text-stone-400 dark:text-stone-500 mb-4">
+            {activeTab === 'all' ? 'No books yet' : `No ${getTabLabel(activeTab).toLowerCase()} books`}
           </p>
+          <Link
+            href="/add"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl active:scale-[0.98] transition-all"
+          >
+            Add a book
+          </Link>
         </div>
-
-        <Link
-          href="/add"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors shadow-sm"
-        >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-          </svg>
-          Add Book
-        </Link>
-      </div>
-
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <svg
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
-                />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search books..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-              />
-            </div>
-          </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-3">
+          {filteredBooks.map((book) => (
+            <Link
+              key={book.id}
+              href={`/book/${book.id}`}
+              className="group"
+            >
+              <div className="aspect-[2/3] rounded-xl overflow-hidden bg-stone-100 dark:bg-stone-900 relative">
+                {book.coverUrl ? (
+                  <img
+                    src={book.coverUrl}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <span className="text-2xl text-stone-300 dark:text-stone-700">📖</span>
+                  </div>
+                )}
+                
+                {book.status === 'reading' && book.pageCount && book.currentPage && (
+                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/20">
+                    <div
+                      className="h-full bg-emerald-500"
+                      style={{ width: `${(book.currentPage / book.pageCount) * 100}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="mt-2 px-0.5">
+                <h3 className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                  {book.title}
+                </h3>
+                <p className="text-xs text-stone-400 truncate">
+                  {book.author}
+                </p>
+              </div>
+            </Link>
+          ))}
         </div>
-
-        <StatusFilter selected={filter} onChange={setFilter} counts={statusCounts} />
-
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <BookCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : filteredBooks.length === 0 ? (
-          <div className="text-center py-16">
-            <span className="text-6xl mb-4 block">📚</span>
-            <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-2">
-              {searchQuery || filter !== 'all' ? 'No books found' : 'Your library is empty'}
-            </h2>
-            <p className="text-stone-600 dark:text-stone-400 mb-6">
-              {searchQuery || filter !== 'all'
-                ? 'Try adjusting your search or filters'
-                : 'Start by adding your first book!'}
-            </p>
-            {!searchQuery && filter === 'all' && (
-              <Link
-                href="/add"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors shadow-sm"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                Add Your First Book
-              </Link>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-            {filteredBooks.map((book) => (
-              <BookCard key={book.id} book={book} />
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
