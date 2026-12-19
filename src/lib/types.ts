@@ -1,4 +1,5 @@
 export type BookStatus = 'want-to-read' | 'reading' | 'read' | 'dnf';
+export type TrackingMode = 'pages' | 'chapters';
 
 export interface Book {
   id: string;
@@ -6,8 +7,11 @@ export interface Book {
   author: string;
   coverUrl?: string;
   status: BookStatus;
+  trackingMode?: TrackingMode;
   pageCount?: number;
   currentPage?: number;
+  chapterCount?: number;
+  currentChapter?: number;
   startDate?: string;
   finishDate?: string;
   createdAt: string;
@@ -18,6 +22,7 @@ export interface ReadingSession {
   bookId?: string;
   date: string;
   pagesRead?: number;
+  chaptersRead?: number;
   durationMinutes?: number;
 }
 

@@ -28,6 +28,7 @@ export default function AddBook() {
   const [bookInfo, setBookInfo] = useState<BookInfo | null>(null);
   const [status, setStatus] = useState<BookStatus>('want-to-read');
   const [saving, setSaving] = useState(false);
+  const [chapterCount, setChapterCount] = useState<string>('');
 
   // Debounced search
   useEffect(() => {
@@ -70,6 +71,7 @@ export default function AddBook() {
 
   const handleSelectSearchResult = (book: BookInfo) => {
     setBookInfo(book);
+    setChapterCount('');
     setMode('confirm');
   };
 
@@ -79,6 +81,7 @@ export default function AddBook() {
     setSaving(true);
     
     const today = new Date().toISOString().split('T')[0];
+    const chapters = chapterCount ? parseInt(chapterCount) : undefined;
     saveBook({
       title: bookInfo.title,
       author: bookInfo.author,
@@ -86,6 +89,9 @@ export default function AddBook() {
       status,
       pageCount: bookInfo.pageCount,
       currentPage: status === 'reading' ? 0 : undefined,
+      chapterCount: chapters,
+      currentChapter: status === 'reading' && chapters ? 0 : undefined,
+      trackingMode: chapters && !bookInfo.pageCount ? 'chapters' : undefined,
       startDate: status === 'reading' ? today : undefined,
     });
 
@@ -322,12 +328,34 @@ export default function AddBook() {
           <p className="text-muted mt-1">
             {bookInfo?.author}
           </p>
-          {bookInfo?.pageCount && (
+          {(bookInfo?.pageCount || chapterCount) && (
             <p className="text-sm text-muted/60 mt-1">
-              {bookInfo.pageCount} pages
+              {bookInfo?.pageCount && `${bookInfo.pageCount} pages`}
+              {bookInfo?.pageCount && chapterCount && ' · '}
+              {chapterCount && `${chapterCount} chapters`}
             </p>
           )}
         </div>
+      </div>
+
+      {/* Chapter input */}
+      <div className="animate-fade-up stagger-1" style={{ animationDelay: '0.15s' }}>
+        <div className="flex items-center gap-3">
+          <label className="text-xs font-medium tracking-widest uppercase text-muted whitespace-nowrap">
+            Chapters
+          </label>
+          <input
+            type="number"
+            value={chapterCount}
+            onChange={(e) => setChapterCount(e.target.value)}
+            placeholder="Optional"
+            min="1"
+            className="flex-1 px-4 py-2.5 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl text-center text-ink dark:text-cream text-sm placeholder:text-muted/60 focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5 transition-all duration-200"
+          />
+        </div>
+        <p className="text-xs text-muted/60 mt-2 text-center">
+          Add chapter count to track by chapter
+        </p>
       </div>
 
       {/* Status Selection */}

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, use, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
-import { Book, BookStatus } from '@/lib/types';
+import { Book, BookStatus, TrackingMode } from '@/lib/types';
 import { getBook, saveBook, deleteBook, markReadToday } from '@/lib/store';
 
 function BookDetailContent({ id }: { id: string }) {
@@ -13,6 +13,7 @@ function BookDetailContent({ id }: { id: string }) {
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editPages, setEditPages] = useState('');
+  const [editChapters, setEditChapters] = useState('');
   const [progressAnimating, setProgressAnimating] = useState(false);
 
   useEffect(() => {
@@ -23,6 +24,7 @@ function BookDetailContent({ id }: { id: string }) {
         setEditTitle(foundBook.title);
         setEditAuthor(foundBook.author);
         setEditPages(foundBook.pageCount?.toString() || '');
+        setEditChapters(foundBook.chapterCount?.toString() || '');
       }
     } catch (e) {
       console.error('Failed to load book:', e);
@@ -31,19 +33,35 @@ function BookDetailContent({ id }: { id: string }) {
     }
   }, [id]);
 
-  const handleUpdateProgress = (pages: number) => {
+  const handleUpdateProgress = (amount: number, type: 'pages' | 'chapters' = 'pages') => {
     if (!book || progressAnimating) return;
     setProgressAnimating(true);
     
-    const newPage = Math.max(0, Math.min((book.currentPage || 0) + pages, book.pageCount || 999));
-    const updated = saveBook({ ...book, currentPage: newPage });
-    setBook(updated);
-    
-    if (pages > 0) {
-      markReadToday(book.id, pages);
+    if (type === 'chapters') {
+      const maxChapters = book.chapterCount || 999;
+      const newChapter = Math.max(0, Math.min((book.currentChapter || 0) + amount, maxChapters));
+      const updated = saveBook({ ...book, currentChapter: newChapter });
+      setBook(updated);
+      if (amount > 0) {
+        markReadToday(book.id, undefined, amount);
+      }
+    } else {
+      const newPage = Math.max(0, Math.min((book.currentPage || 0) + amount, book.pageCount || 999));
+      const updated = saveBook({ ...book, currentPage: newPage });
+      setBook(updated);
+      if (amount > 0) {
+        markReadToday(book.id, amount);
+      }
     }
     
     setTimeout(() => setProgressAnimating(false), 300);
+  };
+  
+  const handleToggleTrackingMode = () => {
+    if (!book) return;
+    const newMode: TrackingMode = book.trackingMode === 'chapters' ? 'pages' : 'chapters';
+    const updated = saveBook({ ...book, trackingMode: newMode });
+    setBook(updated);
   };
 
   const handleMarkFinished = () => {
@@ -52,7 +70,8 @@ function BookDetailContent({ id }: { id: string }) {
     const updated = saveBook({
       ...book,
       status: 'read',
-      currentPage: book.pageCount,
+      currentPage: book.pageCount || book.currentPage,
+      currentChapter: book.chapterCount || book.currentChapter,
       finishDate: today,
     });
     setBook(updated);
@@ -78,6 +97,7 @@ function BookDetailContent({ id }: { id: string }) {
       title: editTitle.trim(),
       author: editAuthor.trim(),
       pageCount: editPages ? parseInt(editPages) : undefined,
+      chapterCount: editChapters ? parseInt(editChapters) : undefined,
     });
     setBook(updated);
     setEditing(false);
@@ -105,9 +125,18 @@ function BookDetailContent({ id }: { id: string }) {
     );
   }
 
-  const progress = book.pageCount && book.currentPage
-    ? Math.round((book.currentPage / book.pageCount) * 100)
-    : 0;
+  const progress = (() => {
+    if (book.trackingMode === 'chapters' && book.chapterCount) {
+      return Math.round(((book.currentChapter || 0) / book.chapterCount) * 100);
+    }
+    if (book.pageCount) {
+      return Math.round(((book.currentPage || 0) / book.pageCount) * 100);
+    }
+    if (book.chapterCount) {
+      return Math.round(((book.currentChapter || 0) / book.chapterCount) * 100);
+    }
+    return 0;
+  })();
 
   return (
     <div className="px-6 pt-14 space-y-8">
@@ -194,22 +223,22 @@ function BookDetailContent({ id }: { id: string }) {
                 transition-all duration-200
               "
             />
-            <input
-              type="number"
-              value={editPages}
-              onChange={(e) => setEditPages(e.target.value)}
-              placeholder="Pages"
-              className="
-                w-full px-4 py-3 
-                bg-[var(--bg-elevated)] 
-                border border-[var(--border)]
-                rounded-xl text-center
-                text-ink dark:text-cream
-                placeholder:text-muted/60
-                focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
-                transition-all duration-200
-              "
-            />
+            <div className="flex gap-2">
+              <input
+                type="number"
+                value={editPages}
+                onChange={(e) => setEditPages(e.target.value)}
+                placeholder="Pages"
+                className="flex-1 px-4 py-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl text-center text-ink dark:text-cream placeholder:text-muted/60 focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5 transition-all duration-200"
+              />
+              <input
+                type="number"
+                value={editChapters}
+                onChange={(e) => setEditChapters(e.target.value)}
+                placeholder="Chapters"
+                className="flex-1 px-4 py-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl text-center text-ink dark:text-cream placeholder:text-muted/60 focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5 transition-all duration-200"
+              />
+            </div>
             <button
               onClick={handleSaveEdit}
               className="w-full py-3.5 bg-ink dark:bg-cream text-cream dark:text-ink font-medium rounded-xl shadow-elevated active:scale-[0.98] transition-all"
@@ -257,70 +286,107 @@ function BookDetailContent({ id }: { id: string }) {
       )}
 
       {/* Progress */}
-      {!editing && book.status === 'reading' && book.pageCount && (
+      {!editing && book.status === 'reading' && (book.pageCount || book.chapterCount) && (
         <div className="space-y-5 animate-fade-up stagger-3">
+          {/* Tracking mode toggle - only show if book has both */}
+          {book.pageCount && book.chapterCount && (
+            <div className="flex justify-center">
+              <button
+                onClick={handleToggleTrackingMode}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-parchment/60 dark:bg-white/5 text-sm text-muted hover:text-ink dark:hover:text-cream transition-colors"
+              >
+                <span className={book.trackingMode !== 'chapters' ? 'text-ink dark:text-cream font-medium' : ''}>Pages</span>
+                <span className="text-muted/40">/</span>
+                <span className={book.trackingMode === 'chapters' ? 'text-ink dark:text-cream font-medium' : ''}>Chapters</span>
+              </button>
+            </div>
+          )}
+          
+          {/* Progress display */}
           <div className="flex items-baseline justify-between">
             <span className="text-xs font-medium tracking-widest uppercase text-muted">
               Progress
             </span>
             <span className="text-sm tabular-nums text-muted">
-              <span className="text-ink dark:text-cream font-medium">{book.currentPage || 0}</span>
-              {' / '}
-              {book.pageCount} pages
+              {book.trackingMode === 'chapters' && book.chapterCount ? (
+                <>
+                  <span className="text-ink dark:text-cream font-medium">Ch. {book.currentChapter || 0}</span>
+                  {' of '}
+                  {book.chapterCount}
+                </>
+              ) : book.pageCount ? (
+                <>
+                  <span className="text-ink dark:text-cream font-medium">{book.currentPage || 0}</span>
+                  {' / '}
+                  {book.pageCount} pages
+                </>
+              ) : (
+                <>
+                  <span className="text-ink dark:text-cream font-medium">Ch. {book.currentChapter || 0}</span>
+                  {book.chapterCount && <> of {book.chapterCount}</>}
+                </>
+              )}
             </span>
           </div>
           
+          {/* Progress bar */}
           <div className="relative h-2 bg-parchment dark:bg-white/10 rounded-full overflow-hidden">
             <div
-              className={`
-                absolute inset-y-0 left-0 
-                bg-gradient-to-r from-sage to-sage-light 
-                rounded-full
-                transition-all duration-500 ease-out
-                ${progressAnimating ? 'scale-y-110' : ''}
-              `}
+              className={`absolute inset-y-0 left-0 bg-gradient-to-r from-sage to-sage-light rounded-full transition-all duration-500 ease-out ${progressAnimating ? 'scale-y-110' : ''}`}
               style={{ width: `${progress}%` }}
             />
             <div 
               className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-              style={{ 
-                width: '50%',
-                animation: progressAnimating ? 'shimmer 0.6s ease-out' : 'none',
-                backgroundSize: '200% 100%'
-              }}
+              style={{ width: '50%', animation: progressAnimating ? 'shimmer 0.6s ease-out' : 'none', backgroundSize: '200% 100%' }}
             />
           </div>
 
-          <div className="flex gap-2">
-            {[10, 25, 50].map((pages) => (
+          {/* Quick progress buttons */}
+          <div className="space-y-2">
+            {/* Chapter button - prominent when tracking chapters OR when book has chapters */}
+            {(book.trackingMode === 'chapters' || book.chapterCount) && (
               <button
-                key={pages}
-                onClick={() => handleUpdateProgress(pages)}
-                className={`
-                  flex-1 py-3.5 rounded-xl
-                  text-sm font-medium
-                  bg-parchment/60 dark:bg-white/5 
-                  text-ink dark:text-cream
-                  hover:bg-parchment dark:hover:bg-white/10
-                  active:scale-[0.97]
-                  transition-all duration-200
-                  ${progressAnimating ? 'scale-95 opacity-80' : ''}
-                `}
+                onClick={() => handleUpdateProgress(1, 'chapters')}
+                className={`w-full py-4 rounded-xl text-sm font-medium transition-all duration-200 active:scale-[0.97] ${book.trackingMode === 'chapters' ? 'bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated' : 'bg-parchment/60 dark:bg-white/5 text-ink dark:text-cream hover:bg-parchment dark:hover:bg-white/10'} ${progressAnimating ? 'scale-95 opacity-80' : ''}`}
               >
-                +{pages}
+                +1 chapter
               </button>
-            ))}
+            )}
+            
+            {/* Page buttons - show if has pages and not in chapters-only mode */}
+            {book.pageCount && (book.trackingMode !== 'chapters' || !book.chapterCount) && (
+              <div className="flex gap-2">
+                {[10, 25, 50].map((pages) => (
+                  <button
+                    key={pages}
+                    onClick={() => handleUpdateProgress(pages, 'pages')}
+                    className={`flex-1 py-3.5 rounded-xl text-sm font-medium bg-parchment/60 dark:bg-white/5 text-ink dark:text-cream hover:bg-parchment dark:hover:bg-white/10 active:scale-[0.97] transition-all duration-200 ${progressAnimating ? 'scale-95 opacity-80' : ''}`}
+                  >
+                    +{pages}
+                  </button>
+                ))}
+              </div>
+            )}
+            
+            {/* Secondary page buttons when in chapter mode */}
+            {book.trackingMode === 'chapters' && book.pageCount && (
+              <div className="flex gap-2 opacity-60">
+                {[10, 25].map((pages) => (
+                  <button
+                    key={pages}
+                    onClick={() => handleUpdateProgress(pages, 'pages')}
+                    className={`flex-1 py-2.5 rounded-lg text-xs font-medium bg-parchment/40 dark:bg-white/5 text-muted hover:text-ink dark:hover:text-cream active:scale-[0.97] transition-all duration-200 ${progressAnimating ? 'scale-95 opacity-80' : ''}`}
+                  >
+                    +{pages} pg
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <button
             onClick={handleMarkFinished}
-            className="
-              w-full py-4 rounded-xl
-              text-sm font-medium text-sage
-              bg-sage/8 hover:bg-sage/12
-              active:scale-[0.98]
-              transition-all duration-200
-            "
+            className="w-full py-4 rounded-xl text-sm font-medium text-sage bg-sage/8 hover:bg-sage/12 active:scale-[0.98] transition-all duration-200"
           >
             Mark as finished
           </button>

@@ -92,9 +92,9 @@ export function hasReadToday(): boolean {
   return getSessions().some(session => session.date === today);
 }
 
-export function markReadToday(bookId?: string, pagesRead?: number): ReadingSession {
+export function markReadToday(bookId?: string, pagesRead?: number, chaptersRead?: number): ReadingSession {
   const today = new Date().toISOString().split('T')[0];
-  return logReadingSession({ bookId, date: today, pagesRead });
+  return logReadingSession({ bookId, date: today, pagesRead, chaptersRead });
 }
 
 function getDateStreak(dates: Set<string>): { current: number; best: number } {

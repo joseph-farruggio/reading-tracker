@@ -225,9 +225,14 @@ export default function Home() {
           
           <div className="space-y-4">
             {currentBooks.slice(0, 2).map((book, index) => {
-              const progress = book.pageCount && book.currentPage
-                ? Math.round((book.currentPage / book.pageCount) * 100)
-                : 0;
+              const isChapterMode = book.trackingMode === 'chapters' && book.chapterCount;
+              const progress = isChapterMode
+                ? Math.round(((book.currentChapter || 0) / book.chapterCount!) * 100)
+                : book.pageCount && book.currentPage
+                  ? Math.round((book.currentPage / book.pageCount) * 100)
+                  : book.chapterCount && book.currentChapter
+                    ? Math.round((book.currentChapter / book.chapterCount) * 100)
+                    : 0;
 
               return (
                 <Link
@@ -260,7 +265,7 @@ export default function Home() {
                         {book.author}
                       </p>
                       
-                      {book.pageCount && (
+                      {(book.pageCount || book.chapterCount) && (
                         <div className="mt-3 flex items-center gap-3">
                           <div className="flex-1 h-1.5 bg-parchment dark:bg-white/10 rounded-full overflow-hidden">
                             <div
@@ -268,8 +273,11 @@ export default function Home() {
                               style={{ width: `${progress}%` }}
                             />
                           </div>
-                          <span className="text-xs font-medium tabular-nums text-muted w-9 text-right">
-                            {progress}%
+                          <span className="text-xs font-medium tabular-nums text-muted text-right">
+                            {isChapterMode || (!book.pageCount && book.chapterCount)
+                              ? `Ch ${book.currentChapter || 0}`
+                              : `${progress}%`
+                            }
                           </span>
                         </div>
                       )}
