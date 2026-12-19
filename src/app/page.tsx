@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Book } from '@/lib/types';
-import { getReadingStats, hasReadToday, markReadToday, getCurrentlyReading, saveBook } from '@/lib/store';
+import { getReadingStats, hasReadToday, markReadToday, getCurrentlyReading, getSessions } from '@/lib/store';
 
 function StreakFlame({ active }: { active: boolean }) {
   return (
@@ -32,7 +32,7 @@ function StreakFlame({ active }: { active: boolean }) {
   );
 }
 
-function AnimatedNumber({ value, className }: { value: number; className?: string }) {
+function AnimatedNumber({ value }: { value: number }) {
   const [displayValue, setDisplayValue] = useState(0);
   const prevValue = useRef(0);
 
@@ -58,7 +58,7 @@ function AnimatedNumber({ value, className }: { value: number; className?: strin
     animate();
   }, [value]);
 
-  return <span className={className}>{displayValue}</span>;
+  return <span>{displayValue}</span>;
 }
 
 export default function Home() {
@@ -66,57 +66,76 @@ export default function Home() {
   const [readToday, setReadToday] = useState(false);
   const [currentBooks, setCurrentBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pressing, setPressing] = useState(false);
-  const [justLogged, setJustLogged] = useState(false);
+  const [showBookPicker, setShowBookPicker] = useState(false);
+  const [justLogged, setJustLogged] = useState<string | null>(null);
 
   useEffect(() => {
     const stats = getReadingStats();
     setStreak(stats.currentStreak);
     setReadToday(hasReadToday());
-    setCurrentBooks(getCurrentlyReading());
+    
+    const books = getCurrentlyReading();
+    const sessions = getSessions();
+    
+    const bookLastRead = new Map<string, string>();
+    sessions.forEach(s => {
+      if (s.bookId && (!bookLastRead.has(s.bookId) || s.date > bookLastRead.get(s.bookId)!)) {
+        bookLastRead.set(s.bookId, s.date);
+      }
+    });
+    
+    books.sort((a, b) => {
+      const aDate = bookLastRead.get(a.id) || a.createdAt;
+      const bDate = bookLastRead.get(b.id) || b.createdAt;
+      return bDate.localeCompare(aDate);
+    });
+    
+    setCurrentBooks(books);
     setLoading(false);
   }, []);
 
   const handleLogReading = () => {
     if (readToday) return;
-    setPressing(true);
     
-    setTimeout(() => {
+    if (currentBooks.length === 0) {
       markReadToday();
       setReadToday(true);
       setStreak(s => s + 1);
-      setJustLogged(true);
-      setPressing(false);
-      
-      setTimeout(() => setJustLogged(false), 2000);
-    }, 150);
+      return;
+    }
+    
+    if (currentBooks.length === 1) {
+      handleSelectBook(currentBooks[0]);
+      return;
+    }
+    
+    setShowBookPicker(true);
   };
 
-  const handleMarkFinished = (book: Book) => {
-    const today = new Date().toISOString().split('T')[0];
-    saveBook({
-      ...book,
-      status: 'read',
-      currentPage: book.pageCount,
-      finishDate: today,
-    });
-    setCurrentBooks(currentBooks.filter(b => b.id !== book.id));
+  const handleSelectBook = (book: Book) => {
+    markReadToday(book.id);
+    setReadToday(true);
+    setStreak(s => s + 1);
+    setJustLogged(book.id);
+    setShowBookPicker(false);
+    
+    setTimeout(() => setJustLogged(null), 2000);
   };
 
   if (loading) {
     return (
       <div className="px-6 pt-16">
         <div className="space-y-8">
-          <div className="h-48 rounded-3xl bg-gradient-to-b from-parchment/50 to-transparent dark:from-white/5 animate-pulse" />
+          <div className="h-48 rounded-3xl bg-parchment/50 dark:bg-white/5 animate-pulse" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="px-6 pt-16 space-y-12">
+    <div className="px-6 pt-16 space-y-10">
       {/* Streak Hero */}
-      <section className="text-center space-y-8 opacity-0 animate-fade-up">
+      <section className="text-center space-y-6 opacity-0 animate-fade-up">
         <div className="space-y-3">
           <div className="flex items-center justify-center gap-3">
             <StreakFlame active={streak > 0} />
@@ -136,85 +155,112 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Log Button */}
-        <button
-          onClick={handleLogReading}
-          disabled={readToday}
-          className={`
-            relative w-full py-5 rounded-2xl font-medium text-[15px] tracking-tight
-            transition-all duration-300 ease-out
-            ${readToday 
-              ? 'bg-sage/10 text-sage dark:bg-sage/20' 
-              : 'bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated hover:shadow-glow-sage'
-            }
-            ${pressing ? 'scale-[0.97]' : 'active:scale-[0.98]'}
-            ${justLogged ? 'animate-pulse-glow' : ''}
-          `}
-        >
-          {readToday ? (
-            <span className="flex items-center justify-center gap-2.5">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-              </svg>
-              Logged today
-            </span>
-          ) : (
-            <span className="relative">
-              I read today
-              <span className="absolute -right-6 top-0 text-[10px] opacity-50">↵</span>
-            </span>
-          )}
-        </button>
+        {readToday ? (
+          <div className="py-5 rounded-2xl bg-sage/10 dark:bg-sage/20 text-sage font-medium text-[15px] flex items-center justify-center gap-2.5">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+            {justLogged ? 'Logged!' : 'Done for today'}
+          </div>
+        ) : (
+          <button
+            onClick={handleLogReading}
+            className="w-full py-5 rounded-2xl font-medium text-[15px] tracking-tight bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated hover:shadow-glow-sage active:scale-[0.98] transition-all duration-200"
+          >
+            I read today
+          </button>
+        )}
       </section>
 
-      {/* Currently Reading */}
-      {currentBooks.length > 0 && (
+      {/* Book Picker Modal */}
+      {showBookPicker && (
+        <div 
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          onClick={() => setShowBookPicker(false)}
+        >
+          <div className="absolute inset-0 bg-ink/40 dark:bg-black/60 backdrop-blur-sm animate-fade-in" />
+          
+          <div 
+            className="relative w-full max-w-[420px] bg-cream dark:bg-ink-light rounded-t-3xl p-6 pb-10 animate-slide-up"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="w-12 h-1 bg-muted/30 rounded-full mx-auto mb-6" />
+            
+            <h2 className="font-display text-xl text-center text-ink dark:text-cream mb-6">
+              What did you read?
+            </h2>
+            
+            <div className="flex justify-center gap-4 flex-wrap">
+              {currentBooks.map((book) => (
+                <button
+                  key={book.id}
+                  onClick={() => handleSelectBook(book)}
+                  className="group relative"
+                >
+                  <div className="relative">
+                    {book.coverUrl ? (
+                      <img
+                        src={book.coverUrl}
+                        alt={book.title}
+                        className="w-20 h-28 object-cover rounded-xl shadow-book transition-transform duration-200 group-active:scale-95"
+                      />
+                    ) : (
+                      <div className="w-20 h-28 bg-parchment dark:bg-white/10 rounded-xl shadow-book flex items-center justify-center transition-transform duration-200 group-active:scale-95">
+                        <span className="font-display text-2xl text-muted/30">?</span>
+                      </div>
+                    )}
+                    <div className="absolute inset-0 rounded-xl ring-1 ring-inset ring-black/10 dark:ring-white/10" />
+                  </div>
+                  <p className="mt-2 text-xs text-center text-muted truncate max-w-20">
+                    {book.title}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Currently Reading Section */}
+      {currentBooks.length > 0 && !showBookPicker && (
         <section className="space-y-5 opacity-0 animate-fade-up stagger-2">
           <h2 className="font-display text-lg text-muted-dark dark:text-muted">
             Currently reading
           </h2>
           
           <div className="space-y-4">
-            {currentBooks.map((book, index) => {
+            {currentBooks.slice(0, 2).map((book, index) => {
               const progress = book.pageCount && book.currentPage
                 ? Math.round((book.currentPage / book.pageCount) * 100)
                 : 0;
 
               return (
-                <div
+                <Link
                   key={book.id}
-                  className={`
-                    group bg-[var(--bg-elevated)] rounded-2xl p-5 
-                    border border-[var(--border)]
-                    shadow-elevated
-                    opacity-0 animate-fade-up
-                  `}
+                  href={`/book/${book.id}`}
+                  className={`block bg-[var(--bg-elevated)] rounded-2xl p-5 border border-[var(--border)] shadow-elevated opacity-0 animate-fade-up active:scale-[0.99] transition-transform ${justLogged === book.id ? 'ring-2 ring-sage' : ''}`}
                   style={{ animationDelay: `${0.3 + index * 0.1}s` }}
                 >
                   <div className="flex gap-4">
-                    <Link href={`/book/${book.id}`} className="shrink-0">
-                      <div className="relative">
-                        {book.coverUrl ? (
-                          <img
-                            src={book.coverUrl}
-                            alt=""
-                            className="w-14 h-20 object-cover rounded-lg shadow-book"
-                          />
-                        ) : (
-                          <div className="w-14 h-20 bg-parchment dark:bg-white/10 rounded-lg shadow-book flex items-center justify-center">
-                            <span className="font-display text-2xl text-muted/50">?</span>
-                          </div>
-                        )}
-                        <div className="absolute inset-0 rounded-lg ring-1 ring-inset ring-black/10 dark:ring-white/10" />
-                      </div>
-                    </Link>
+                    <div className="shrink-0 relative">
+                      {book.coverUrl ? (
+                        <img
+                          src={book.coverUrl}
+                          alt=""
+                          className="w-14 h-20 object-cover rounded-lg shadow-book"
+                        />
+                      ) : (
+                        <div className="w-14 h-20 bg-parchment dark:bg-white/10 rounded-lg shadow-book flex items-center justify-center">
+                          <span className="font-display text-2xl text-muted/50">?</span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 rounded-lg ring-1 ring-inset ring-black/10 dark:ring-white/10" />
+                    </div>
                     
                     <div className="flex-1 min-w-0 py-0.5">
-                      <Link href={`/book/${book.id}`} className="block group/title">
-                        <h3 className="font-medium text-[15px] leading-snug text-ink dark:text-cream truncate group-hover/title:text-sage transition-colors">
-                          {book.title}
-                        </h3>
-                      </Link>
+                      <h3 className="font-medium text-[15px] leading-snug text-ink dark:text-cream truncate">
+                        {book.title}
+                      </h3>
                       <p className="text-sm text-muted truncate mt-0.5">
                         {book.author}
                       </p>
@@ -234,23 +280,19 @@ export default function Home() {
                       )}
                     </div>
                   </div>
-                  
-                  <button
-                    onClick={() => handleMarkFinished(book)}
-                    className="
-                      mt-4 w-full py-3 rounded-xl
-                      text-sm font-medium text-sage
-                      bg-sage/8 hover:bg-sage/12
-                      active:scale-[0.98]
-                      transition-all duration-200
-                    "
-                  >
-                    Mark as finished
-                  </button>
-                </div>
+                </Link>
               );
             })}
           </div>
+          
+          {currentBooks.length > 2 && (
+            <Link 
+              href="/library?filter=reading" 
+              className="block text-center text-sm text-sage font-medium py-2"
+            >
+              View all {currentBooks.length} books
+            </Link>
+          )}
         </section>
       )}
 
@@ -262,14 +304,7 @@ export default function Home() {
           </p>
           <Link
             href="/add"
-            className="
-              inline-flex items-center gap-2 px-6 py-3
-              text-sm font-medium text-sage
-              bg-sage/8 hover:bg-sage/12
-              rounded-xl
-              active:scale-[0.98]
-              transition-all duration-200
-            "
+            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-sage bg-sage/8 hover:bg-sage/12 rounded-xl active:scale-[0.98] transition-all duration-200"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />

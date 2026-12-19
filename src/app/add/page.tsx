@@ -1,39 +1,90 @@
 'use client';
 
-import { useState, FormEvent, useRef, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { BookStatus } from '@/lib/types';
 import { saveBook } from '@/lib/store';
+import { lookupByISBN, searchBooks, BookInfo } from '@/lib/bookLookup';
+import { BarcodeScanner } from '@/components/BarcodeScanner';
+
+type Mode = 'scan' | 'search' | 'confirm';
 
 export default function AddBook() {
   const router = useRouter();
-  const titleRef = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  
+  const [mode, setMode] = useState<Mode>('scan');
+  const [scanning, setScanning] = useState(true);
+  const [looking, setLooking] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<BookInfo[]>([]);
+  const [searching, setSearching] = useState(false);
+  
+  // Confirmed book state
+  const [bookInfo, setBookInfo] = useState<BookInfo | null>(null);
   const [status, setStatus] = useState<BookStatus>('want-to-read');
-  const [pageCount, setPageCount] = useState('');
   const [saving, setSaving] = useState(false);
-  const [showOptional, setShowOptional] = useState(false);
 
+  // Debounced search
   useEffect(() => {
-    titleRef.current?.focus();
+    if (mode !== 'search' || searchQuery.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      const results = await searchBooks(searchQuery);
+      setSearchResults(results);
+      setSearching(false);
+    }, 300);
+    
+    return () => clearTimeout(timer);
+  }, [searchQuery, mode]);
+
+  const handleBarcodeScan = useCallback(async (code: string) => {
+    setScanning(false);
+    setLooking(true);
+    setLookupError(null);
+    
+    try {
+      const result = await lookupByISBN(code);
+      if (result) {
+        setBookInfo(result);
+        setMode('confirm');
+      } else {
+        setLookupError('Book not found. Try searching by title.');
+        setScanning(true);
+      }
+    } catch {
+      setLookupError('Lookup failed. Try searching by title.');
+      setScanning(true);
+    } finally {
+      setLooking(false);
+    }
   }, []);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !author.trim() || saving) return;
+  const handleSelectSearchResult = (book: BookInfo) => {
+    setBookInfo(book);
+    setMode('confirm');
+  };
+
+  const handleSave = async () => {
+    if (!bookInfo || saving) return;
     
     setSaving(true);
     
     const today = new Date().toISOString().split('T')[0];
     saveBook({
-      title: title.trim(),
-      author: author.trim(),
-      coverUrl: coverUrl.trim() || undefined,
+      title: bookInfo.title,
+      author: bookInfo.author,
+      coverUrl: bookInfo.coverUrl,
       status,
-      pageCount: pageCount ? parseInt(pageCount) : undefined,
+      pageCount: bookInfo.pageCount,
       currentPage: status === 'reading' ? 0 : undefined,
       startDate: status === 'reading' ? today : undefined,
     });
@@ -41,186 +92,298 @@ export default function AddBook() {
     router.push('/library');
   };
 
-  const isValid = title.trim() && author.trim();
+  const switchToSearch = () => {
+    setMode('search');
+    setScanning(false);
+    setTimeout(() => searchInputRef.current?.focus(), 100);
+  };
 
-  return (
-    <div className="px-6 pt-14 space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between opacity-0 animate-fade-up">
-        <h1 className="font-display text-3xl text-ink dark:text-cream">
-          Add book
-        </h1>
-        <Link
-          href="/library"
-          className="
-            p-2.5 -mr-2.5 rounded-full
-            text-muted hover:text-ink dark:hover:text-cream
-            hover:bg-parchment/60 dark:hover:bg-white/5
-            transition-all duration-200
-          "
-        >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
-        </Link>
-      </div>
+  const switchToScan = () => {
+    setMode('scan');
+    setScanning(true);
+    setSearchQuery('');
+    setSearchResults([]);
+  };
 
-      <form onSubmit={handleSubmit} className="space-y-7">
-        {/* Main Fields */}
-        <div className="space-y-4 opacity-0 animate-fade-up stagger-1">
-          <div className="relative">
-            <input
-              ref={titleRef}
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Title"
-              className="
-                w-full px-5 py-4 
-                bg-[var(--bg-elevated)] 
-                border border-[var(--border)]
-                rounded-xl
-                text-ink dark:text-cream text-[15px]
-                placeholder:text-muted/60
-                focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
-                transition-all duration-200
-              "
-            />
-          </div>
-          
-          <div className="relative">
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Author"
-              className="
-                w-full px-5 py-4 
-                bg-[var(--bg-elevated)] 
-                border border-[var(--border)]
-                rounded-xl
-                text-ink dark:text-cream text-[15px]
-                placeholder:text-muted/60
-                focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
-                transition-all duration-200
-              "
-            />
-          </div>
-        </div>
-
-        {/* Status */}
-        <div className="space-y-3 opacity-0 animate-fade-up stagger-2">
-          <label className="text-xs font-medium tracking-widest uppercase text-muted">
-            Status
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            {(['want-to-read', 'reading'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setStatus(s)}
-                className={`
-                  relative py-4 rounded-xl text-sm font-medium
-                  transition-all duration-300 ease-out
-                  ${status === s
-                    ? 'bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated'
-                    : 'bg-parchment/60 dark:bg-white/5 text-muted hover:text-ink dark:hover:text-cream'
-                  }
-                `}
-              >
-                {s === 'want-to-read' ? 'Want to read' : 'Reading now'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Optional Fields Toggle */}
-        <div className="opacity-0 animate-fade-up stagger-3">
-          <button
-            type="button"
-            onClick={() => setShowOptional(!showOptional)}
-            className="flex items-center gap-2 text-sm text-muted hover:text-ink dark:hover:text-cream transition-colors"
+  // Scan Mode
+  if (mode === 'scan') {
+    return (
+      <div className="px-6 pt-14 space-y-6">
+        <div className="flex items-center justify-between opacity-0 animate-fade-up">
+          <h1 className="font-display text-3xl text-ink dark:text-cream">
+            Add book
+          </h1>
+          <Link
+            href="/library"
+            className="p-2.5 -mr-2.5 rounded-full text-muted hover:text-ink dark:hover:text-cream hover:bg-parchment/60 dark:hover:bg-white/5 transition-all duration-200"
           >
-            <svg 
-              className={`w-4 h-4 transition-transform duration-200 ${showOptional ? 'rotate-90' : ''}`} 
-              fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
-            More details
-          </button>
-          
-          <div className={`
-            overflow-hidden transition-all duration-300 ease-out
-            ${showOptional ? 'max-h-40 opacity-100 mt-4' : 'max-h-0 opacity-0'}
-          `}>
-            <div className="space-y-3">
-              <input
-                type="number"
-                value={pageCount}
-                onChange={(e) => setPageCount(e.target.value)}
-                placeholder="Page count"
-                min="1"
-                className="
-                  w-full px-5 py-4 
-                  bg-[var(--bg-elevated)] 
-                  border border-[var(--border)]
-                  rounded-xl
-                  text-ink dark:text-cream text-[15px]
-                  placeholder:text-muted/60
-                  focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
-                  transition-all duration-200
-                "
-              />
-              <input
-                type="url"
-                value={coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                placeholder="Cover image URL"
-                className="
-                  w-full px-5 py-4 
-                  bg-[var(--bg-elevated)] 
-                  border border-[var(--border)]
-                  rounded-xl
-                  text-ink dark:text-cream text-[15px]
-                  placeholder:text-muted/60
-                  focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
-                  transition-all duration-200
-                "
-              />
-            </div>
-          </div>
+          </Link>
         </div>
 
-        {/* Submit */}
-        <button
-          type="submit"
-          disabled={!isValid || saving}
-          className={`
-            w-full py-5 rounded-2xl
-            font-medium text-[15px] tracking-tight
-            transition-all duration-300 ease-out
-            ${isValid && !saving
-              ? 'bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated hover:shadow-glow-sage active:scale-[0.98]'
-              : 'bg-parchment dark:bg-white/10 text-muted cursor-not-allowed'
-            }
-            opacity-0 animate-fade-up
-          `}
-          style={{ animationDelay: '0.4s' }}
-        >
-          {saving ? (
-            <span className="flex items-center justify-center gap-2">
-              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+        <div className="opacity-0 animate-fade-up stagger-1">
+          <BarcodeScanner 
+            onScan={handleBarcodeScan}
+            scanning={scanning && !looking}
+          />
+        </div>
+
+        {looking && (
+          <div className="text-center py-4 opacity-0 animate-fade-up">
+            <div className="inline-flex items-center gap-3 px-5 py-3 bg-sage/10 rounded-xl">
+              <svg className="w-5 h-5 animate-spin text-sage" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
-              Adding...
-            </span>
-          ) : (
-            'Add to library'
+              <span className="text-sage font-medium">Looking up book...</span>
+            </div>
+          </div>
+        )}
+
+        {lookupError && (
+          <p className="text-center text-sm text-ember opacity-0 animate-fade-up">
+            {lookupError}
+          </p>
+        )}
+
+        <div className="text-center space-y-4 opacity-0 animate-fade-up stagger-2">
+          <p className="text-sm text-muted">
+            Point camera at ISBN barcode
+          </p>
+          
+          <button
+            onClick={switchToSearch}
+            className="text-sage font-medium text-sm hover:underline"
+          >
+            Can't scan? Search by title
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Search Mode
+  if (mode === 'search') {
+    return (
+      <div className="px-6 pt-14 space-y-6">
+        <div className="flex items-center justify-between opacity-0 animate-fade-up">
+          <button
+            onClick={switchToScan}
+            className="p-2.5 -ml-2.5 rounded-full text-muted hover:text-ink dark:hover:text-cream hover:bg-parchment/60 dark:hover:bg-white/5 transition-all duration-200"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <h1 className="font-display text-xl text-ink dark:text-cream">
+            Search
+          </h1>
+          <Link
+            href="/library"
+            className="p-2.5 -mr-2.5 rounded-full text-muted hover:text-ink dark:hover:text-cream hover:bg-parchment/60 dark:hover:bg-white/5 transition-all duration-200"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </Link>
+        </div>
+
+        <div className="relative opacity-0 animate-fade-up stagger-1">
+          <svg 
+            className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" 
+            fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+          </svg>
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by title or author"
+            autoFocus
+            className="
+              w-full pl-12 pr-4 py-4 
+              bg-[var(--bg-elevated)] 
+              border border-[var(--border)]
+              rounded-xl
+              text-ink dark:text-cream text-[15px]
+              placeholder:text-muted/60
+              focus:outline-none focus:border-sage/40 focus:ring-4 focus:ring-sage/5
+              transition-all duration-200
+            "
+          />
+          {searching && (
+            <svg className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-muted" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
           )}
+        </div>
+
+        <div className="space-y-2 opacity-0 animate-fade-up stagger-2">
+          {searchResults.map((book, index) => (
+            <button
+              key={`${book.title}-${index}`}
+              onClick={() => handleSelectSearchResult(book)}
+              className="
+                w-full flex gap-4 p-4 
+                bg-[var(--bg-elevated)] 
+                border border-[var(--border)]
+                rounded-xl
+                text-left
+                hover:border-sage/30
+                active:scale-[0.99]
+                transition-all duration-200
+              "
+            >
+              {book.coverUrl ? (
+                <img
+                  src={book.coverUrl}
+                  alt=""
+                  className="w-12 h-18 object-cover rounded-lg shadow-sm"
+                />
+              ) : (
+                <div className="w-12 h-18 bg-parchment dark:bg-white/10 rounded-lg flex items-center justify-center">
+                  <span className="font-display text-lg text-muted/30">?</span>
+                </div>
+              )}
+              <div className="flex-1 min-w-0 py-1">
+                <h3 className="font-medium text-ink dark:text-cream truncate">
+                  {book.title}
+                </h3>
+                <p className="text-sm text-muted truncate">
+                  {book.author}
+                </p>
+                {book.pageCount && (
+                  <p className="text-xs text-muted/60 mt-1">
+                    {book.pageCount} pages
+                  </p>
+                )}
+              </div>
+            </button>
+          ))}
+          
+          {searchQuery.length >= 2 && !searching && searchResults.length === 0 && (
+            <p className="text-center text-muted py-8 font-display italic">
+              No books found
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Confirm Mode
+  return (
+    <div className="px-6 pt-14 space-y-8">
+      <div className="flex items-center justify-between opacity-0 animate-fade-up">
+        <button
+          onClick={() => {
+            setMode('scan');
+            setScanning(true);
+            setBookInfo(null);
+          }}
+          className="p-2.5 -ml-2.5 rounded-full text-muted hover:text-ink dark:hover:text-cream hover:bg-parchment/60 dark:hover:bg-white/5 transition-all duration-200"
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+          </svg>
         </button>
-      </form>
+        <h1 className="font-display text-xl text-ink dark:text-cream">
+          Add to library
+        </h1>
+        <div className="w-10" />
+      </div>
+
+      {/* Book Preview */}
+      <div className="text-center space-y-4 opacity-0 animate-fade-up stagger-1">
+        <div className="relative inline-block">
+          {bookInfo?.coverUrl ? (
+            <img
+              src={bookInfo.coverUrl}
+              alt=""
+              className="w-32 aspect-[2/3] object-cover rounded-xl shadow-book mx-auto"
+            />
+          ) : (
+            <div className="w-32 aspect-[2/3] bg-gradient-to-br from-parchment to-parchment/60 dark:from-white/10 dark:to-white/5 rounded-xl shadow-book mx-auto flex items-center justify-center">
+              <span className="font-display text-4xl text-muted/30">?</span>
+            </div>
+          )}
+          <div className="absolute inset-0 rounded-xl ring-1 ring-inset ring-black/10 dark:ring-white/10 mx-auto" style={{ width: '128px' }} />
+        </div>
+
+        <div>
+          <h2 className="font-display text-xl text-ink dark:text-cream">
+            {bookInfo?.title}
+          </h2>
+          <p className="text-muted mt-1">
+            {bookInfo?.author}
+          </p>
+          {bookInfo?.pageCount && (
+            <p className="text-sm text-muted/60 mt-1">
+              {bookInfo.pageCount} pages
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Status Selection */}
+      <div className="space-y-3 opacity-0 animate-fade-up stagger-2">
+        <label className="text-xs font-medium tracking-widest uppercase text-muted">
+          Add as
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          {(['want-to-read', 'reading'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStatus(s)}
+              className={`
+                relative py-4 rounded-xl text-sm font-medium
+                transition-all duration-300 ease-out
+                ${status === s
+                  ? 'bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated'
+                  : 'bg-parchment/60 dark:bg-white/5 text-muted hover:text-ink dark:hover:text-cream'
+                }
+              `}
+            >
+              {s === 'want-to-read' ? 'Want to read' : 'Start reading'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Save Button */}
+      <button
+        onClick={handleSave}
+        disabled={saving}
+        className="
+          w-full py-5 rounded-2xl
+          font-medium text-[15px] tracking-tight
+          bg-ink dark:bg-cream text-cream dark:text-ink 
+          shadow-elevated hover:shadow-glow-sage
+          active:scale-[0.98]
+          disabled:opacity-50
+          transition-all duration-200
+          opacity-0 animate-fade-up
+        "
+        style={{ animationDelay: '0.3s' }}
+      >
+        {saving ? (
+          <span className="flex items-center justify-center gap-2">
+            <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            Adding...
+          </span>
+        ) : (
+          'Add to library'
+        )}
+      </button>
     </div>
   );
 }
