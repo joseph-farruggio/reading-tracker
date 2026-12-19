@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 const navItems = [
   { href: '/', label: 'Home', icon: HomeIcon },
-  { href: '/library', label: 'Books', icon: BookIcon },
+  { href: '/library', label: 'Library', icon: BookIcon },
   { href: '/add', label: 'Add', icon: PlusIcon },
 ];
 
@@ -41,14 +41,17 @@ function NavLink({ href, label, Icon }: { href: string; label: string; Icon: typ
   return (
     <Link
       href={href}
-      className={`flex flex-col items-center justify-center gap-0.5 py-2 px-4 min-w-[64px] rounded-xl transition-colors ${
-        isActive
-          ? 'text-emerald-600 dark:text-emerald-400'
-          : 'text-stone-400 dark:text-stone-500'
-      }`}
+      className={`
+        relative flex flex-col items-center justify-center gap-1 py-3 px-5 min-w-[72px]
+        transition-all duration-300 ease-out
+        ${isActive ? 'text-sage' : 'text-muted hover:text-ink dark:hover:text-cream'}
+      `}
     >
       <Icon active={isActive} />
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-[10px] font-medium tracking-wide">{label}</span>
+      {isActive && (
+        <span className="absolute -bottom-0.5 w-1 h-1 rounded-full bg-sage" />
+      )}
     </Link>
   );
 }
@@ -57,19 +60,27 @@ function NavLinkFallback({ href, label, Icon }: { href: string; label: string; I
   return (
     <Link
       href={href}
-      className="flex flex-col items-center justify-center gap-0.5 py-2 px-4 min-w-[64px] rounded-xl text-stone-400 dark:text-stone-500"
+      className="flex flex-col items-center justify-center gap-1 py-3 px-5 min-w-[72px] text-muted"
     >
       <Icon />
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-[10px] font-medium tracking-wide">{label}</span>
     </Link>
   );
 }
 
 export function Navigation() {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50">
-      <div className="mx-auto max-w-md px-4 pb-safe">
-        <div className="flex items-center justify-around bg-white/80 dark:bg-stone-900/80 backdrop-blur-xl rounded-2xl shadow-lg shadow-stone-900/5 dark:shadow-stone-900/50 border border-stone-200/50 dark:border-stone-800/50 mb-4">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 pointer-events-none">
+      <div className="mx-auto max-w-[420px] px-6 pb-6 pointer-events-auto">
+        <div 
+          className="
+            flex items-center justify-around
+            bg-[var(--bg-elevated)]/90 backdrop-blur-xl backdrop-saturate-150
+            rounded-2xl
+            border border-[var(--border)]
+            shadow-elevated
+          "
+        >
           {navItems.map((item) => (
             <Suspense
               key={item.href}
