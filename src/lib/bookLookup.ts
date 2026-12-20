@@ -33,40 +33,78 @@ export async function lookupByISBN(isbn: string): Promise<BookInfo | null> {
 export async function searchBooks(query: string): Promise<BookInfo[]> {
   if (query.length < 2) return [];
   
+  // Try Google Books first
   try {
     const response = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=8&printType=books`
     );
     
-    if (!response.ok) return [];
-    
-    const data = await response.json();
-    
-    if (!data.items) return [];
-    
-    return data.items
-      .map((item: GoogleBooksItem): BookInfo | null => {
-        const info = item.volumeInfo;
-        if (!info.title) return null;
-        
-        return {
-          title: info.title,
-          author: info.authors?.join(', ') || 'Unknown Author',
-          coverUrl: info.imageLinks?.thumbnail?.replace('http:', 'https:') || 
-                   info.imageLinks?.smallThumbnail?.replace('http:', 'https:'),
-          pageCount: info.pageCount,
-          isbn: info.industryIdentifiers?.find(
-            (id: { type: string }) => id.type === 'ISBN_13' || id.type === 'ISBN_10'
-          )?.identifier,
-          description: info.description,
-          publishedDate: info.publishedDate,
-        };
-      })
-      .filter((book: BookInfo | null): book is BookInfo => book !== null);
+    if (response.ok) {
+      const data = await response.json();
+      
+      if (data.items && data.items.length > 0) {
+        return data.items
+          .map((item: GoogleBooksItem): BookInfo | null => {
+            const info = item.volumeInfo;
+            if (!info.title) return null;
+            
+            return {
+              title: info.title,
+              author: info.authors?.join(', ') || 'Unknown Author',
+              coverUrl: info.imageLinks?.thumbnail?.replace('http:', 'https:') || 
+                       info.imageLinks?.smallThumbnail?.replace('http:', 'https:'),
+              pageCount: info.pageCount,
+              isbn: info.industryIdentifiers?.find(
+                (id: { type: string }) => id.type === 'ISBN_13' || id.type === 'ISBN_10'
+              )?.identifier,
+              description: info.description,
+              publishedDate: info.publishedDate,
+            };
+          })
+          .filter((book: BookInfo | null): book is BookInfo => book !== null);
+      }
+    }
   } catch (e) {
-    console.error('Book search failed:', e);
+    console.error('Google Books search failed:', e);
+  }
+  
+  // Fallback to Open Library search
+  try {
+    return await searchOpenLibrary(query);
+  } catch (e) {
+    console.error('Open Library search failed:', e);
     return [];
   }
+}
+
+async function searchOpenLibrary(query: string): Promise<BookInfo[]> {
+  const response = await fetch(
+    `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=8&fields=title,author_name,cover_i,number_of_pages_median,isbn,first_publish_year`
+  );
+  
+  if (!response.ok) return [];
+  
+  const data = await response.json();
+  
+  if (!data.docs || data.docs.length === 0) return [];
+  
+  return data.docs.map((doc: OpenLibraryDoc): BookInfo => ({
+    title: doc.title || 'Unknown Title',
+    author: doc.author_name?.join(', ') || 'Unknown Author',
+    coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : undefined,
+    pageCount: doc.number_of_pages_median,
+    isbn: doc.isbn?.[0],
+    publishedDate: doc.first_publish_year?.toString(),
+  }));
+}
+
+interface OpenLibraryDoc {
+  title?: string;
+  author_name?: string[];
+  cover_i?: number;
+  number_of_pages_median?: number;
+  isbn?: string[];
+  first_publish_year?: number;
 }
 
 interface GoogleBooksItem {
