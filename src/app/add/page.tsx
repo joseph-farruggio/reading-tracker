@@ -75,27 +75,34 @@ export default function AddBook() {
     setMode('confirm');
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!bookInfo || saving) return;
     
     setSaving(true);
     
-    const today = new Date().toISOString().split('T')[0];
-    const chapters = chapterCount ? parseInt(chapterCount) : undefined;
-    saveBook({
-      title: bookInfo.title,
-      author: bookInfo.author,
-      coverUrl: bookInfo.coverUrl,
-      status,
-      pageCount: bookInfo.pageCount,
-      currentPage: status === 'reading' ? 0 : undefined,
-      chapterCount: chapters,
-      currentChapter: status === 'reading' && chapters ? 0 : undefined,
-      trackingMode: chapters && !bookInfo.pageCount ? 'chapters' : undefined,
-      startDate: status === 'reading' ? today : undefined,
-    });
+    try {
+      const today = new Date().toISOString().split('T')[0];
+      const chapters = chapterCount ? parseInt(chapterCount) : undefined;
+      const savedBook = saveBook({
+        title: bookInfo.title,
+        author: bookInfo.author,
+        coverUrl: bookInfo.coverUrl,
+        status,
+        pageCount: bookInfo.pageCount,
+        currentPage: status === 'reading' ? 0 : undefined,
+        chapterCount: chapters,
+        currentChapter: status === 'reading' && chapters ? 0 : undefined,
+        trackingMode: chapters && !bookInfo.pageCount ? 'chapters' : undefined,
+        startDate: status === 'reading' ? today : undefined,
+      });
 
-    router.push('/library');
+      // Navigate to the new book's detail page
+      router.push(`/book/${savedBook.id}`);
+    } catch (e) {
+      console.error('Failed to save book:', e);
+      alert('Failed to save book. Please try again.');
+      setSaving(false);
+    }
   };
 
   const switchToSearch = () => {
