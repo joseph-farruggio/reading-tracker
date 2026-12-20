@@ -30,6 +30,21 @@ export default function AddBook() {
   const [saving, setSaving] = useState(false);
   const [chapterCount, setChapterCount] = useState<string>('');
 
+  // Reset all state when component mounts (handles back-to-back adds)
+  useEffect(() => {
+    setMode('scan');
+    setScanning(true);
+    setLooking(false);
+    setLookupError(null);
+    setSearchQuery('');
+    setSearchResults([]);
+    setSearching(false);
+    setBookInfo(null);
+    setStatus('want-to-read');
+    setSaving(false);
+    setChapterCount('');
+  }, []);
+
   // Debounced search
   useEffect(() => {
     if (mode !== 'search' || searchQuery.length < 2) {
