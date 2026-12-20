@@ -187,6 +187,13 @@ export default function AddBook() {
           >
             Can't scan? Search by title
           </button>
+          
+          <Link
+            href="/quick-add"
+            className="block text-muted/70 text-sm hover:text-muted"
+          >
+            Adding lots of books? Try Quick Add →
+          </Link>
         </div>
       </div>
     );
