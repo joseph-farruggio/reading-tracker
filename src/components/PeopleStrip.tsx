@@ -40,9 +40,23 @@ export function PeopleStrip({ people, activeId }: { people: Person[]; activeId: 
             >
               {person.name}
             </span>
+            {person.watching && (
+              <span className="text-[10px] text-muted/80">watching</span>
+            )}
           </Link>
         );
       })}
+      <Link
+        href="/people/invite"
+        className="flex flex-col items-center gap-2 min-w-[56px] shrink-0"
+      >
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-parchment/80 dark:bg-white/8 text-muted">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+        </span>
+        <span className="text-[11px] tracking-wide text-muted">Invite</span>
+      </Link>
     </div>
   );
 }

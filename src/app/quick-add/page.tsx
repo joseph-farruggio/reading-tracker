@@ -45,9 +45,9 @@ export default function QuickAdd() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const handleQuickAdd = (book: BookInfo) => {
+  const handleQuickAdd = async (book: BookInfo) => {
     const today = new Date().toISOString().split('T')[0];
-    const savedBook = saveBook({
+    const savedBook = await saveBook({
       title: book.title,
       author: book.author,
       coverUrl: book.coverUrl,

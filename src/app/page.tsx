@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Book } from '@/lib/types';
 import { getReadingStats, hasReadToday, markReadToday, getCurrentlyReading, getSessions } from '@/lib/store';
+import { AccountMenu } from '@/components/AccountMenu';
+import { useAuth } from '@/lib/auth';
 
 function StreakFlame({ active }: { active: boolean }) {
   return (
@@ -68,15 +70,22 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [showBookPicker, setShowBookPicker] = useState(false);
   const [justLogged, setJustLogged] = useState<string | null>(null);
+  const { ready } = useAuth();
 
   useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
     try {
-      const stats = getReadingStats();
+      const stats = await getReadingStats();
+      const alreadyRead = await hasReadToday();
+      if (cancelled) return;
       setStreak(stats.currentStreak);
-      setReadToday(hasReadToday());
+      setReadToday(alreadyRead);
       
-      const books = getCurrentlyReading();
-      const sessions = getSessions();
+      const books = await getCurrentlyReading();
+      const sessions = await getSessions();
+      if (cancelled) return;
       
       const bookLastRead = new Map<string, string>();
       sessions.forEach(s => {
@@ -95,15 +104,19 @@ export default function Home() {
     } catch (e) {
       console.error('Failed to load reading data:', e);
     } finally {
-      setMounted(true);
+      if (!cancelled) setMounted(true);
     }
-  }, []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
 
   const handleLogReading = () => {
     if (readToday) return;
     
     if (currentBooks.length === 0) {
-      markReadToday();
+      void markReadToday();
       setReadToday(true);
       setStreak(s => s + 1);
       return;
@@ -118,7 +131,7 @@ export default function Home() {
   };
 
   const handleSelectBook = (book: Book) => {
-    markReadToday(book.id);
+    void markReadToday(book.id);
     setReadToday(true);
     setStreak(s => s + 1);
     setJustLogged(book.id);
@@ -129,6 +142,9 @@ export default function Home() {
 
   return (
     <div className="px-6 pt-16 space-y-10">
+      <div className="flex justify-end">
+        <AccountMenu />
+      </div>
       {/* Streak Hero */}
       <section className="text-center space-y-6 animate-fade-up">
         <div className="space-y-3">

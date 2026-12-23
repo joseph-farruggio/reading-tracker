@@ -90,7 +90,7 @@ export default function AddBook() {
     setMode('confirm');
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!bookInfo || saving) return;
     
     setSaving(true);
@@ -98,7 +98,7 @@ export default function AddBook() {
     try {
       const today = new Date().toISOString().split('T')[0];
       const chapters = chapterCount ? parseInt(chapterCount) : undefined;
-      const savedBook = saveBook({
+      const savedBook = await saveBook({
         title: bookInfo.title,
         author: bookInfo.author,
         coverUrl: bookInfo.coverUrl,

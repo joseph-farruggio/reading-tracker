@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { SocialBook } from '@/lib/social/types';
 
-type CoverSize = 'nightstand' | 'recent' | 'shelf';
+type CoverSize = 'current' | 'recent' | 'shelf';
 
 const SIZE_CLASS: Record<CoverSize, string> = {
-  nightstand: 'w-[68px] h-[102px]',
+  current: 'w-[68px] h-[102px]',
   recent: 'w-full aspect-[2/3]',
   shelf: 'w-full aspect-[2/3]',
 };
