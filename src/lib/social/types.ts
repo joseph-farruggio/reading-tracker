@@ -7,8 +7,8 @@ export interface Person {
 }
 
 /**
- * A book as it appears in someone else's house.
- * Status is only reading / read / dnf — want-to-read stays off the house.
+ * A book as it appears on a followed person's page.
+ * Status is only reading / read / dnf — want-to-read stays off this surface.
  * Progress (pages, chapters) is never part of this shape.
  */
 export type SocialBookStatus = 'reading' | 'read' | 'dnf';
@@ -18,6 +18,8 @@ export interface SocialBook {
   title: string;
   author: string;
   coverUrl?: string;
+  /** Used for bookshelf pills only (Fiction, Memoir, etc.). */
+  genre?: string;
   status: SocialBookStatus;
   /** YYYY-MM-DD, shown to visitors when the owner shares it. */
   startDate?: string;

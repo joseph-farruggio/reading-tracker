@@ -15,7 +15,7 @@ function HousePageWrapper({ params }: { params: Promise<{ id: string }> }) {
 function LoadingFallback() {
   return (
     <div className="px-6 pt-16">
-      <p className="font-display text-lg italic text-muted">Opening a house…</p>
+      <p className="font-display text-lg italic text-muted">Loading…</p>
     </div>
   );
 }

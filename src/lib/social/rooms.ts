@@ -41,7 +41,7 @@ function logTime(book: SocialBook): string {
 }
 
 /** Currently reading, newest log first. Small on purpose. */
-export function getNightstand(books: SocialBook[]): SocialBook[] {
+export function getCurrentlyReading(books: SocialBook[]): SocialBook[] {
   return books
     .filter((book) => book.status === 'reading')
     .sort((a, b) => logTime(b).localeCompare(logTime(a)));
@@ -76,6 +76,21 @@ export function getBookshelf(books: SocialBook[]): SocialBook[] {
     .sort((a, b) => (b.finishDate || '').localeCompare(a.finishDate || ''));
 }
 
+/** Genres present on the bookshelf, for filter pills. */
+export function getBookshelfGenres(books: SocialBook[]): string[] {
+  const genres = new Set<string>();
+  for (const book of getBookshelf(books)) {
+    if (book.genre) genres.add(book.genre);
+  }
+  return Array.from(genres).sort((a, b) => a.localeCompare(b));
+}
+
+export function filterBookshelf(books: SocialBook[], genre: string | 'all'): SocialBook[] {
+  const shelf = getBookshelf(books);
+  if (genre === 'all') return shelf;
+  return shelf.filter((book) => book.genre === genre);
+}
+
 export function formatSharedDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   if (!year || !month || !day) return isoDate;
@@ -98,6 +113,3 @@ export function formatSharedDateRange(book: SocialBook): string | null {
   return null;
 }
 
-export function houseTitle(name: string): string {
-  return name.endsWith('s') ? `${name}' house` : `${name}'s house`;
-}

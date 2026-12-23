@@ -6,10 +6,11 @@ import { HouseBookSheet } from '@/components/HouseBookSheet';
 import { HouseCover } from '@/components/HouseCover';
 import { getPeople, getPersonLibrary, rememberLastHouse } from '@/lib/social/people';
 import {
+  filterBookshelf,
   getBookshelf,
-  getNightstand,
+  getBookshelfGenres,
+  getCurrentlyReading,
   getRecentlyFinished,
-  houseTitle,
   isLiveTonight,
 } from '@/lib/social/rooms';
 import { SocialBook } from '@/lib/social/types';
@@ -23,6 +24,7 @@ function useIsClient() {
 export function HouseView({ personId }: { personId: string }) {
   const mounted = useIsClient();
   const [selected, setSelected] = useState<SocialBook | null>(null);
+  const [genre, setGenre] = useState<string | 'all'>('all');
 
   useEffect(() => {
     if (!mounted) return;
@@ -32,7 +34,7 @@ export function HouseView({ personId }: { personId: string }) {
   if (!mounted) {
     return (
       <div className="px-6 pt-16">
-        <p className="font-display text-lg italic text-muted">Opening a house…</p>
+        <p className="font-display text-lg italic text-muted">Loading…</p>
       </div>
     );
   }
@@ -42,9 +44,12 @@ export function HouseView({ personId }: { personId: string }) {
 
   const person = library?.person;
   const books = library?.books ?? [];
-  const nightstand = getNightstand(books);
+  const currentlyReading = getCurrentlyReading(books);
   const recentlyFinished = getRecentlyFinished(books);
   const bookshelf = getBookshelf(books);
+  const genres = getBookshelfGenres(books);
+  const activeGenre = genre === 'all' || genres.includes(genre) ? genre : 'all';
+  const visibleShelf = filterBookshelf(books, activeGenre);
 
   return (
     <div className="px-6 pt-12 space-y-10">
@@ -53,20 +58,20 @@ export function HouseView({ personId }: { personId: string }) {
       {person ? (
         <>
           <h1 className="font-display text-3xl text-ink dark:text-cream animate-fade-up">
-            {houseTitle(person.name)}
+            {person.name}
           </h1>
 
           <section className="space-y-4 animate-fade-up stagger-1">
             <h2 className="font-display text-lg text-muted-dark dark:text-muted">
-              Nightstand
+              Currently reading
             </h2>
-            {nightstand.length === 0 ? (
+            {currentlyReading.length === 0 ? (
               <p className="text-muted font-display italic text-sm">
-                Nothing on the nightstand
+                No books in progress
               </p>
             ) : (
               <div className="flex justify-center gap-3">
-                {nightstand.map((book) => (
+                {currentlyReading.map((book) => (
                   <div key={book.id} className="shrink-0">
                     <HouseCover
                       book={book}
@@ -106,19 +111,44 @@ export function HouseView({ personId }: { personId: string }) {
             </h2>
             {bookshelf.length === 0 ? (
               <p className="text-muted font-display italic text-sm">
-                An empty shelf
+                No finished books
               </p>
             ) : (
-              <div className="grid grid-cols-3 gap-3">
-                {bookshelf.map((book) => (
-                  <HouseCover
-                    key={book.id}
-                    book={book}
-                    size="shelf"
-                    onSelect={setSelected}
-                  />
-                ))}
-              </div>
+              <>
+                {genres.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
+                    <GenrePill
+                      label="All"
+                      active={activeGenre === 'all'}
+                      onClick={() => setGenre('all')}
+                    />
+                    {genres.map((name) => (
+                      <GenrePill
+                        key={name}
+                        label={name}
+                        active={activeGenre === name}
+                        onClick={() => setGenre(name)}
+                      />
+                    ))}
+                  </div>
+                )}
+                {visibleShelf.length === 0 ? (
+                  <p className="text-muted font-display italic text-sm">
+                    No books in this genre
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-3">
+                    {visibleShelf.map((book) => (
+                      <HouseCover
+                        key={book.id}
+                        book={book}
+                        size="shelf"
+                        onSelect={setSelected}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>
@@ -132,5 +162,32 @@ export function HouseView({ personId }: { personId: string }) {
         <HouseBookSheet book={selected} onClose={() => setSelected(null)} />
       )}
     </div>
+  );
+}
+
+function GenrePill({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`
+        shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-medium tracking-wide
+        transition-all duration-200
+        ${active
+          ? 'bg-ink text-cream dark:bg-cream dark:text-ink'
+          : 'bg-parchment/70 dark:bg-white/8 text-muted hover:text-ink dark:hover:text-cream'
+        }
+      `}
+    >
+      {label}
+    </button>
   );
 }
