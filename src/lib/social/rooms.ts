@@ -1,3 +1,9 @@
+import {
+  compareFinishNewestFirst,
+  formatMonthYear,
+  isRecentlyFinished,
+  resolvedFinish,
+} from '../finish-date';
 import { SocialBook } from './types';
 
 export const RECENTLY_FINISHED_DAYS = 28;
@@ -47,14 +53,6 @@ export function getCurrentlyReading(books: SocialBook[]): SocialBook[] {
     .sort((a, b) => logTime(b).localeCompare(logTime(a)));
 }
 
-function daysBetween(isoDate: string, now: Date): number {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  if (!year || !month || !day) return Number.POSITIVE_INFINITY;
-  const finished = new Date(year, month - 1, day);
-  const today = startOfLocalDay(now);
-  return Math.round((today.getTime() - finished.getTime()) / 86400000);
-}
-
 /**
  * Finished in the last few weeks. DNF is not mixed in as a finish.
  */
@@ -64,16 +62,15 @@ export function getRecentlyFinished(
   withinDays = RECENTLY_FINISHED_DAYS,
 ): SocialBook[] {
   return books
-    .filter((book) => book.status === 'read' && book.finishDate)
-    .filter((book) => daysBetween(book.finishDate!, now) >= 0 && daysBetween(book.finishDate!, now) <= withinDays)
-    .sort((a, b) => (b.finishDate || '').localeCompare(a.finishDate || ''));
+    .filter((book) => book.status === 'read' && isRecentlyFinished(book, now, withinDays))
+    .sort(compareFinishNewestFirst);
 }
 
-/** Everything finished, newest finish first. No want-to-read, no DNF. */
+/** Everything finished, newest finish first. Skip-dated books sort last. No want-to-read, no DNF. */
 export function getBookshelf(books: SocialBook[]): SocialBook[] {
   return books
     .filter((book) => book.status === 'read')
-    .sort((a, b) => (b.finishDate || '').localeCompare(a.finishDate || ''));
+    .sort(compareFinishNewestFirst);
 }
 
 /** Genres present on the bookshelf, for filter pills. */
@@ -101,11 +98,13 @@ export function formatSharedDate(isoDate: string): string {
 }
 
 export function formatSharedDateRange(book: SocialBook): string | null {
-  if (book.startDate && book.finishDate) {
-    return `${formatSharedDate(book.startDate)} – ${formatSharedDate(book.finishDate)}`;
+  const finish = resolvedFinish(book);
+  const finishLabel = finish ? formatMonthYear(finish.month, finish.year) : null;
+  if (book.startDate && finishLabel) {
+    return `${formatSharedDate(book.startDate)} – ${finishLabel}`;
   }
-  if (book.finishDate) {
-    return `Finished ${formatSharedDate(book.finishDate)}`;
+  if (finishLabel) {
+    return `Finished ${finishLabel}`;
   }
   if (book.startDate) {
     return `Started ${formatSharedDate(book.startDate)}`;

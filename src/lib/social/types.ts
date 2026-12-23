@@ -26,7 +26,10 @@ export interface SocialBook {
   /** YYYY-MM-DD, shown to visitors when the owner shares it. */
   startDate?: string;
   /** YYYY-MM-DD, shown to visitors when the owner shares it. */
-  finishDate?: string;
+  finishDate?: string | null;
+  /** 1–12. Null/missing with no finishDate means Undated. */
+  finishMonth?: number | null;
+  finishYear?: number | null;
   /** ISO datetime of their last log. Used to infer live-tonight warmth. */
   lastLoggedAt?: string;
   /** Optional one-liner left on finish. */

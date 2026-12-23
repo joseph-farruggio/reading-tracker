@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Book, BookStatus, STATUS_LABELS } from '@/lib/types';
+import { OwnBookshelfByMonth } from '@/components/BookshelfByMonth';
+import { Book, BookStatus } from '@/lib/types';
 import { getBooks } from '@/lib/store';
 import { useAuth } from '@/lib/auth';
 
@@ -100,6 +101,10 @@ export default function Library() {
             </svg>
             Add a book
           </Link>
+        </div>
+      ) : activeTab === 'read' ? (
+        <div className="animate-fade-up stagger-2">
+          <OwnBookshelfByMonth books={filteredBooks} />
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-4 animate-fade-up stagger-2">

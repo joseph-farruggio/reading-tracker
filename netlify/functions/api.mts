@@ -1,5 +1,6 @@
 import type { Config } from '@netlify/functions'
 import { error, json, mapBook, mapSession, mapUser, requireUser, toIso } from './_shared'
+import { parseFinishDate } from '../../src/lib/finish-date'
 import { shouldImportLocalLibrary } from '../../src/lib/local-import'
 import type { Book, BookStatus, ReadingSession, TrackingMode } from '../../src/lib/types'
 
@@ -80,6 +81,7 @@ async function handleSaveBook(req: Request, idFromPath?: string) {
   if (!id || !body.title?.trim() || !body.author?.trim() || !body.status) {
     return error('title, author, and status are required')
   }
+  const finish = finishFromBody(body)
 
   const existing = await db.sql<{ id: string }>`
     SELECT id FROM books WHERE id = ${id} AND user_id = ${identityUser.id} LIMIT 1
@@ -99,6 +101,8 @@ async function handleSaveBook(req: Request, idFromPath?: string) {
         current_chapter = ${body.currentChapter ?? null},
         start_date = ${body.startDate ?? null},
         finish_date = ${body.finishDate ?? null},
+        finish_month = ${finish.month},
+        finish_year = ${finish.year},
         genre = ${body.genre ?? null},
         reaction = ${body.reaction ?? null},
         is_private = ${body.isPrivate ?? false},
@@ -110,7 +114,7 @@ async function handleSaveBook(req: Request, idFromPath?: string) {
       INSERT INTO books (
         id, user_id, title, author, cover_url, status, tracking_mode,
         page_count, current_page, chapter_count, current_chapter,
-        start_date, finish_date, genre, reaction, is_private
+        start_date, finish_date, finish_month, finish_year, genre, reaction, is_private
       ) VALUES (
         ${id},
         ${identityUser.id},
@@ -125,6 +129,8 @@ async function handleSaveBook(req: Request, idFromPath?: string) {
         ${body.currentChapter ?? null},
         ${body.startDate ?? null},
         ${body.finishDate ?? null},
+        ${finish.month},
+        ${finish.year},
         ${body.genre ?? null},
         ${body.reaction ?? null},
         ${body.isPrivate ?? false}
@@ -208,6 +214,31 @@ function asInt(value: unknown) {
   return Number.isFinite(n) ? Math.trunc(n) : null
 }
 
+function pairedFinish(month: unknown, year: unknown): { month: number | null; year: number | null } {
+  const parsedMonth = asInt(month)
+  const parsedYear = asInt(year)
+  if (
+    parsedMonth == null ||
+    parsedYear == null ||
+    parsedMonth < 1 ||
+    parsedMonth > 12 ||
+    parsedYear < 1900 ||
+    parsedYear > 2200
+  ) {
+    return { month: null, year: null }
+  }
+  return { month: parsedMonth, year: parsedYear }
+}
+
+function finishFromBody(body: Partial<Book>): { month: number | null; year: number | null } {
+  const paired = pairedFinish(body.finishMonth, body.finishYear)
+  if (paired.month != null && paired.year != null) return paired
+  if (body.finishMonth === null || body.finishYear === null) return { month: null, year: null }
+  const parsed = parseFinishDate(body.finishDate)
+  if (parsed) return { month: parsed.month, year: parsed.year }
+  return { month: null, year: null }
+}
+
 function sanitizeBooks(input: unknown): Book[] {
   if (!Array.isArray(input)) return []
   const books: Book[] = []
@@ -221,6 +252,7 @@ function sanitizeBooks(input: unknown): Book[] {
     const trackingMode = TRACKING_MODES.has(body.trackingMode as TrackingMode)
       ? (body.trackingMode as TrackingMode)
       : undefined
+    const finish = finishFromBody(body)
     books.push({
       id: asId(body.id),
       title,
@@ -234,6 +266,8 @@ function sanitizeBooks(input: unknown): Book[] {
       currentChapter: asInt(body.currentChapter) ?? undefined,
       startDate: asText(body.startDate, 32) ?? undefined,
       finishDate: asText(body.finishDate, 32) ?? undefined,
+      finishMonth: finish.month,
+      finishYear: finish.year,
       genre: asText(body.genre, 80) ?? undefined,
       reaction: asText(body.reaction, 40) ?? undefined,
       isPrivate: body.isPrivate === true,
@@ -298,9 +332,9 @@ async function handleImportLibrary(req: Request) {
         `INSERT INTO books (
           id, user_id, title, author, cover_url, status, tracking_mode,
           page_count, current_page, chapter_count, current_chapter,
-          start_date, finish_date, genre, reaction, is_private, created_at
+          start_date, finish_date, finish_month, finish_year, genre, reaction, is_private, created_at
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, COALESCE($17::timestamptz, NOW())
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, COALESCE($19::timestamptz, NOW())
         )
         ON CONFLICT (id) DO NOTHING`,
         [
@@ -317,6 +351,8 @@ async function handleImportLibrary(req: Request) {
           book.currentChapter ?? null,
           book.startDate ?? null,
           book.finishDate ?? null,
+          book.finishMonth ?? null,
+          book.finishYear ?? null,
           book.genre ?? null,
           book.reaction ?? null,
           book.isPrivate ?? false,

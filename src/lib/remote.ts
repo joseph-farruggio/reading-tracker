@@ -84,6 +84,8 @@ export async function fetchPersonLibrary(id: string): Promise<PersonLibrary> {
       status: book.status === 'reading' || book.status === 'read' || book.status === 'dnf' ? book.status : 'read',
       startDate: book.startDate,
       finishDate: book.finishDate,
+      finishMonth: book.finishMonth,
+      finishYear: book.finishYear,
       lastLoggedAt: book.lastLoggedAt,
       reaction: book.reaction,
     })),
