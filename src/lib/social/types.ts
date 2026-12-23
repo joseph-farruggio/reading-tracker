@@ -4,6 +4,8 @@ export interface Person {
   /** Shown in the people strip when there is no photo. */
   initial: string;
   avatarUrl?: string;
+  /** True when you follow them and they do not follow back. */
+  watching?: boolean;
 }
 
 /**

@@ -4,6 +4,7 @@ import { useState, useEffect, use, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import { Book, BookStatus, TrackingMode } from '@/lib/types';
 import { getBook, saveBook, deleteBook, markReadToday } from '@/lib/store';
+import { useAuth } from '@/lib/auth';
 
 function BookDetailContent({ id }: { id: string }) {
   const router = useRouter();
@@ -15,10 +16,15 @@ function BookDetailContent({ id }: { id: string }) {
   const [editPages, setEditPages] = useState('');
   const [editChapters, setEditChapters] = useState('');
   const [progressAnimating, setProgressAnimating] = useState(false);
+  const { ready } = useAuth();
 
   useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
     try {
-      const foundBook = getBook(id);
+      const foundBook = await getBook(id);
+      if (cancelled) return;
       if (foundBook) {
         setBook(foundBook);
         setEditTitle(foundBook.title);
@@ -29,45 +35,49 @@ function BookDetailContent({ id }: { id: string }) {
     } catch (e) {
       console.error('Failed to load book:', e);
     } finally {
-      setMounted(true);
+      if (!cancelled) setMounted(true);
     }
-  }, [id]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, ready]);
 
-  const handleUpdateProgress = (amount: number, type: 'pages' | 'chapters' = 'pages') => {
+  const handleUpdateProgress = async (amount: number, type: 'pages' | 'chapters' = 'pages') => {
     if (!book || progressAnimating) return;
     setProgressAnimating(true);
     
     if (type === 'chapters') {
       const maxChapters = book.chapterCount || 999;
       const newChapter = Math.max(0, Math.min((book.currentChapter || 0) + amount, maxChapters));
-      const updated = saveBook({ ...book, currentChapter: newChapter });
+      const updated = await saveBook({ ...book, currentChapter: newChapter });
       setBook(updated);
       if (amount > 0) {
-        markReadToday(book.id, undefined, amount);
+        void markReadToday(book.id, undefined, amount);
       }
     } else {
       const newPage = Math.max(0, Math.min((book.currentPage || 0) + amount, book.pageCount || 999));
-      const updated = saveBook({ ...book, currentPage: newPage });
+      const updated = await saveBook({ ...book, currentPage: newPage });
       setBook(updated);
       if (amount > 0) {
-        markReadToday(book.id, amount);
+        void markReadToday(book.id, amount);
       }
     }
     
     setTimeout(() => setProgressAnimating(false), 300);
   };
   
-  const handleToggleTrackingMode = () => {
+  const handleToggleTrackingMode = async () => {
     if (!book) return;
     const newMode: TrackingMode = book.trackingMode === 'chapters' ? 'pages' : 'chapters';
-    const updated = saveBook({ ...book, trackingMode: newMode });
+    const updated = await saveBook({ ...book, trackingMode: newMode });
     setBook(updated);
   };
 
-  const handleMarkFinished = () => {
+  const handleMarkFinished = async () => {
     if (!book) return;
     const today = new Date().toISOString().split('T')[0];
-    const updated = saveBook({
+    const updated = await saveBook({
       ...book,
       status: 'read',
       currentPage: book.pageCount || book.currentPage,
@@ -77,10 +87,10 @@ function BookDetailContent({ id }: { id: string }) {
     setBook(updated);
   };
 
-  const handleChangeStatus = (status: BookStatus) => {
+  const handleChangeStatus = async (status: BookStatus) => {
     if (!book) return;
     const today = new Date().toISOString().split('T')[0];
-    const updated = saveBook({
+    const updated = await saveBook({
       ...book,
       status,
       startDate: status === 'reading' ? book.startDate || today : book.startDate,
@@ -90,9 +100,9 @@ function BookDetailContent({ id }: { id: string }) {
     setBook(updated);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!book || !editTitle.trim() || !editAuthor.trim()) return;
-    const updated = saveBook({
+    const updated = await saveBook({
       ...book,
       title: editTitle.trim(),
       author: editAuthor.trim(),
@@ -103,10 +113,10 @@ function BookDetailContent({ id }: { id: string }) {
     setEditing(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!book) return;
     if (confirm('Remove this book from your library?')) {
-      deleteBook(book.id);
+      await deleteBook(book.id);
       router.push('/library');
     }
   };

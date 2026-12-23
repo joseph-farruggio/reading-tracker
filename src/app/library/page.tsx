@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Book, BookStatus, STATUS_LABELS } from '@/lib/types';
 import { getBooks } from '@/lib/store';
+import { useAuth } from '@/lib/auth';
 
 const TABS: { id: BookStatus | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -16,16 +17,25 @@ export default function Library() {
   const [books, setBooks] = useState<Book[]>([]);
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<BookStatus | 'all'>('all');
+  const { ready } = useAuth();
 
   useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    (async () => {
     try {
-      setBooks(getBooks());
+      const next = await getBooks();
+      if (!cancelled) setBooks(next);
     } catch (e) {
       console.error('Failed to load books:', e);
     } finally {
-      setMounted(true);
+      if (!cancelled) setMounted(true);
     }
-  }, []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
 
   const filteredBooks = activeTab === 'all'
     ? books

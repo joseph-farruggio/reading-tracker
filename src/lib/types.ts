@@ -14,6 +14,9 @@ export interface Book {
   currentChapter?: number;
   startDate?: string;
   finishDate?: string;
+  genre?: string;
+  reaction?: string;
+  isPrivate?: boolean;
   createdAt: string;
 }
 

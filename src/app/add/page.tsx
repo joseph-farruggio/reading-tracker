@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { BookStatus } from '@/lib/types';
 import { saveBook } from '@/lib/store';
+import { useAuth } from '@/lib/auth';
 import { lookupByISBN, searchBooks, BookInfo } from '@/lib/bookLookup';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 
@@ -12,6 +13,7 @@ type Mode = 'scan' | 'search' | 'confirm';
 
 export default function AddBook() {
   const router = useRouter();
+  const { ready } = useAuth();
   const searchInputRef = useRef<HTMLInputElement>(null);
   
   const [mode, setMode] = useState<Mode>('scan');
@@ -90,15 +92,15 @@ export default function AddBook() {
     setMode('confirm');
   };
 
-  const handleSave = () => {
-    if (!bookInfo || saving) return;
+  const handleSave = async () => {
+    if (!bookInfo || saving || !ready) return;
     
     setSaving(true);
     
     try {
       const today = new Date().toISOString().split('T')[0];
       const chapters = chapterCount ? parseInt(chapterCount) : undefined;
-      const savedBook = saveBook({
+      const savedBook = await saveBook({
         title: bookInfo.title,
         author: bookInfo.author,
         coverUrl: bookInfo.coverUrl,

@@ -4,7 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { PeopleStrip } from '@/components/PeopleStrip';
 import { HouseBookSheet } from '@/components/HouseBookSheet';
 import { HouseCover } from '@/components/HouseCover';
-import { getPeople, getPersonLibrary, rememberLastHouse } from '@/lib/social/people';
+import { InviteFriend } from '@/components/InviteFriend';
+import { getPeople, getPersonLibrary, rememberLastPerson } from '@/lib/social/people';
 import {
   filterBookshelf,
   getBookshelf,
@@ -13,7 +14,9 @@ import {
   getRecentlyFinished,
   isLiveTonight,
 } from '@/lib/social/rooms';
-import { SocialBook } from '@/lib/social/types';
+import { Person, PersonLibrary, SocialBook } from '@/lib/social/types';
+import { useAuth } from '@/lib/auth';
+import Link from 'next/link';
 
 const emptySubscribe = () => () => {};
 
@@ -21,17 +24,49 @@ function useIsClient() {
   return useSyncExternalStore(emptySubscribe, () => true, () => false);
 }
 
-export function HouseView({ personId }: { personId: string }) {
+export function HouseView({ personId }: { personId?: string }) {
   const mounted = useIsClient();
+  const { isAuthenticated, ready } = useAuth();
   const [selected, setSelected] = useState<SocialBook | null>(null);
   const [genre, setGenre] = useState<string | 'all'>('all');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [library, setLibrary] = useState<PersonLibrary | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!mounted) return;
-    if (getPersonLibrary(personId)) rememberLastHouse(personId);
-  }, [mounted, personId]);
+    if (!mounted || !ready) return;
+    let cancelled = false;
 
-  if (!mounted) {
+    const load = async () => {
+      setLoading(true);
+      if (!isAuthenticated) {
+        if (!cancelled) {
+          setPeople([]);
+          setLibrary(undefined);
+          setLoading(false);
+        }
+        return;
+      }
+      const nextPeople = await getPeople();
+      const activeId = personId && nextPeople.some((person) => person.id === personId)
+        ? personId
+        : nextPeople[0]?.id;
+      const nextLibrary = activeId ? await getPersonLibrary(activeId) : undefined;
+      if (!cancelled) {
+        setPeople(nextPeople);
+        setLibrary(nextLibrary);
+        if (activeId) rememberLastPerson(activeId);
+        setLoading(false);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, ready, isAuthenticated, personId]);
+
+  if (!mounted || !ready || loading) {
     return (
       <div className="px-6 pt-16">
         <p className="font-display text-lg italic text-muted">Loading…</p>
@@ -39,8 +74,31 @@ export function HouseView({ personId }: { personId: string }) {
     );
   }
 
-  const people = getPeople();
-  const library = getPersonLibrary(personId);
+  if (!isAuthenticated) {
+    return (
+      <div className="px-6 pt-16 space-y-5">
+        <h1 className="font-display text-3xl text-ink dark:text-cream">People</h1>
+        <p className="text-muted font-display italic">
+          Sign in to follow people you already trust.
+        </p>
+        <Link
+          href="/login"
+          className="inline-flex items-center justify-center w-full py-4 rounded-2xl font-medium bg-ink dark:bg-cream text-cream dark:text-ink"
+        >
+          Sign in
+        </Link>
+      </div>
+    );
+  }
+
+  if (people.length === 0) {
+    return (
+      <div className="px-6 pt-16 space-y-6">
+        <h1 className="font-display text-3xl text-ink dark:text-cream">People</h1>
+        <InviteFriend />
+      </div>
+    );
+  }
 
   const person = library?.person;
   const books = library?.books ?? [];
@@ -53,13 +111,18 @@ export function HouseView({ personId }: { personId: string }) {
 
   return (
     <div className="px-6 pt-12 space-y-10">
-      <PeopleStrip people={people} activeId={person?.id ?? personId} />
+      <PeopleStrip people={people} activeId={person?.id ?? personId ?? ''} />
 
       {person ? (
         <>
-          <h1 className="font-display text-3xl text-ink dark:text-cream animate-fade-up">
-            {person.name}
-          </h1>
+          <div className="space-y-1 animate-fade-up">
+            <h1 className="font-display text-3xl text-ink dark:text-cream">
+              {person.name}
+            </h1>
+            {person.watching && (
+              <p className="text-xs uppercase tracking-widest text-muted">Watching</p>
+            )}
+          </div>
 
           <section className="space-y-4 animate-fade-up stagger-1">
             <h2 className="font-display text-lg text-muted-dark dark:text-muted">
@@ -75,7 +138,7 @@ export function HouseView({ personId }: { personId: string }) {
                   <div key={book.id} className="shrink-0">
                     <HouseCover
                       book={book}
-                      size="nightstand"
+                      size="current"
                       live={isLiveTonight(book.lastLoggedAt)}
                       onSelect={setSelected}
                     />

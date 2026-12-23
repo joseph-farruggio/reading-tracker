@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { BookStatus } from '@/lib/types';
 import { saveBook } from '@/lib/store';
+import { useAuth } from '@/lib/auth';
 import { searchBooks, BookInfo } from '@/lib/bookLookup';
 
 interface AddedBook {
@@ -14,6 +15,7 @@ interface AddedBook {
 }
 
 export default function QuickAdd() {
+  const { ready } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,9 +47,10 @@ export default function QuickAdd() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const handleQuickAdd = (book: BookInfo) => {
+  const handleQuickAdd = async (book: BookInfo) => {
+    if (!ready) return;
     const today = new Date().toISOString().split('T')[0];
-    const savedBook = saveBook({
+    const savedBook = await saveBook({
       title: book.title,
       author: book.author,
       coverUrl: book.coverUrl,

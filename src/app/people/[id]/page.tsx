@@ -3,13 +3,13 @@
 import { Suspense, use } from 'react';
 import { HouseView } from '@/components/HouseView';
 
-function HousePageContent({ id }: { id: string }) {
+function PersonPageContent({ id }: { id: string }) {
   return <HouseView personId={id} />;
 }
 
-function HousePageWrapper({ params }: { params: Promise<{ id: string }> }) {
+function PersonPageWrapper({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  return <HousePageContent id={id} />;
+  return <PersonPageContent id={id} />;
 }
 
 function LoadingFallback() {
@@ -20,10 +20,10 @@ function LoadingFallback() {
   );
 }
 
-export default function HousePage({ params }: { params: Promise<{ id: string }> }) {
+export default function PersonPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense fallback={<LoadingFallback />}>
-      <HousePageWrapper params={params} />
+      <PersonPageWrapper params={params} />
     </Suspense>
   );
 }

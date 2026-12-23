@@ -17,8 +17,9 @@ A modern web app to track your reading habits, build streaks, and organize your 
 - **Framework**: Next.js 16 with App Router
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS v4
-- **Storage**: localStorage (ready for Supabase integration)
-- **Deployment**: Ready for Netlify
+- **Storage**: Netlify Database for signed-in users, localStorage for guests
+- **Auth**: Netlify Identity (email + Google once enabled)
+- **Deployment**: Netlify (`leggo-app`)
 
 ## Getting Started
 
@@ -104,25 +105,35 @@ interface ReadingSession {
 }
 ```
 
-## Future Enhancements
+## Accounts, Identity, and Database
 
-- [ ] Google Auth integration
-- [ ] Supabase backend for cloud storage
-- [ ] Book search API integration
-- [ ] Reading goals and challenges
-- [ ] Book notes and reviews
-- [ ] Export/import library data
-- [ ] Social features (reading lists, friends)
+Signed-in users store books, sessions, and follows in **Netlify Database** on the personal `leggo-app` site. Guests keep using localStorage on this device until they sign in.
+
+On Google or email login, the app copies this browser’s local books and sessions into the database **once**, only if that account is empty. If the account already has data, the local dump is not imported. After a successful import (or a skip because the account already has data), localStorage books and sessions are cleared so a later guest on the same browser cannot keep mutating the old cache. Signed-in reads and writes go only to the database.
+
+### Enable Netlify Identity (dashboard-only)
+
+Identity is **enabled** on [leggo-app](https://app.netlify.com/projects/leggo-app/identity) (email/password, open registration, confirmation emails on). Remaining dashboard step is Google:
+
+1. Open [Identity → Registration → External providers](https://app.netlify.com/projects/leggo-app/identity?tab=registration#external-providers).
+2. Turn on **Google**.
+3. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
+4. Add the authorized redirect URI shown in that Netlify form (typically `https://leggo-app.netlify.app/.netlify/identity/callback`).
+5. Paste the Client ID and Client Secret into Netlify. Do not put them in this repo.
+
+Optional: check **autoconfirm** under Emails if you do not want a confirmation email during testing.
+
+Identity does not work under `netlify dev`. Test login on a deploy.
+
+### Database
+
+`@netlify/database` is installed. Git continuous deployment is connected to this repo (`main`). The Deploy Preview for this PR provisioned hosted Postgres on Joey's personal team and applied `netlify/database/migrations` (`users`, `books`, `reading_sessions`, `follows`, `follow_invites`) on the preview database branch. Production still runs `main` without that schema until this PR is merged.
 
 ## Deployment
 
 ### Netlify
 
-1. Push your code to a Git repository
-2. Connect your repository to Netlify
-3. Set build command: `npm run build`
-4. Set publish directory: `.next`
-5. Deploy!
+Site: https://leggo-app.netlify.app (team **Joey Farruggio**, not ContentMassive).
 
 ## License
 
