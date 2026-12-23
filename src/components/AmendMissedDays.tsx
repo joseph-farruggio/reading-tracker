@@ -12,6 +12,8 @@ import {
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const SHEET_MS = 280;
+export const STATUS_TOAST_MS = 5000;
+const TOAST_FADE_MS = 300;
 
 function monthTitle(year: number, monthIndex: number) {
   return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(
@@ -35,9 +37,9 @@ export function StatusToast({
   error: string | null;
 }) {
   const message = error || confirmation;
-  const [shown, setShown] = useState<string | null>(message);
-  const [open, setOpen] = useState(Boolean(message));
-  const [tone, setTone] = useState<'error' | 'ok'>(error ? 'error' : 'ok');
+  const [shown, setShown] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [tone, setTone] = useState<'error' | 'ok'>('ok');
 
   useEffect(() => {
     if (message) {
@@ -47,7 +49,7 @@ export function StatusToast({
       return;
     }
     setOpen(false);
-    const timeout = window.setTimeout(() => setShown(null), 200);
+    const timeout = window.setTimeout(() => setShown(null), TOAST_FADE_MS);
     return () => window.clearTimeout(timeout);
   }, [message, error]);
 
@@ -58,7 +60,7 @@ export function StatusToast({
       <p
         role="status"
         aria-live="polite"
-        className={`max-w-[420px] rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium shadow-elevated transition-opacity duration-200 ${
+        className={`max-w-[420px] rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium shadow-elevated transition-opacity duration-300 ${
           open ? 'opacity-100' : 'opacity-0'
         } ${tone === 'error' ? 'text-ember' : 'text-sage'}`}
       >

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Book } from '@/lib/types';
 import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getSessions } from '@/lib/store';
 import { AccountMenu } from '@/components/AccountMenu';
-import { AmendMissedDays, StatusToast } from '@/components/AmendMissedDays';
+import { AmendMissedDays, StatusToast, STATUS_TOAST_MS } from '@/components/AmendMissedDays';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
 import { labelMissedDate, localIsoDate, missedDayKind, readingDateErrorMessage } from '@/lib/streak';
@@ -78,7 +78,14 @@ export default function Home() {
   const [savingDate, setSavingDate] = useState(false);
   const [amendError, setAmendError] = useState<string | null>(null);
   const [amendConfirmation, setAmendConfirmation] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { ready } = useAuth();
+
+  const showAmendConfirmation = (text: string) => {
+    setAmendConfirmation(text);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setAmendConfirmation(null), STATUS_TOAST_MS);
+  };
 
   const refreshReading = async () => {
     const stats = await getReadingStats();
@@ -120,6 +127,7 @@ export default function Home() {
     })();
     return () => {
       cancelled = true;
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, [ready]);
 
@@ -135,11 +143,9 @@ export default function Home() {
       await refreshReading();
       const missedLogged = unique.filter((date) => date !== localIsoDate());
       if (missedLogged.length === 1) {
-        setAmendConfirmation(`Logged ${labelMissedDate(missedLogged[0])}`);
-        window.setTimeout(() => setAmendConfirmation(null), 2000);
+        showAmendConfirmation(`Logged ${labelMissedDate(missedLogged[0])}`);
       } else if (missedLogged.length > 1) {
-        setAmendConfirmation(`Logged ${missedLogged.length} days`);
-        window.setTimeout(() => setAmendConfirmation(null), 2000);
+        showAmendConfirmation(`Logged ${missedLogged.length} days`);
       }
     } catch (err) {
       try {
@@ -188,6 +194,10 @@ export default function Home() {
     const valid = [...new Set(dates)].filter((date) => missedDayKind(date, loggedDates) === 'missed');
     if (valid.length === 0) return;
     setAmendConfirmation(null);
+    if (toastTimer.current) {
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+    }
     if (currentBooks.length <= 1) {
       void logDates(valid, currentBooks[0]?.id);
       return;
@@ -237,13 +247,15 @@ export default function Home() {
           </button>
         )}
 
-        <AmendMissedDays
-          loggedDates={loggedDates}
-          saving={savingDate}
-          onConfirm={handleMissedDates}
-        />
+        {mounted ? (
+          <AmendMissedDays
+            loggedDates={loggedDates}
+            saving={savingDate}
+            onConfirm={handleMissedDates}
+          />
+        ) : null}
       </section>
-      <StatusToast confirmation={amendConfirmation} error={amendError} />
+      {mounted ? <StatusToast confirmation={amendConfirmation} error={amendError} /> : null}
 
       {/* Book Picker Modal */}
       {showBookPicker && (
