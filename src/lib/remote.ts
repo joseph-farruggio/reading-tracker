@@ -112,11 +112,9 @@ export async function unfollowPerson(id: string) {
   await request<{ ok: boolean }>(`/api/follows/${id}`, { method: 'DELETE' })
 }
 
-export async function migrateLocalLibrary(books: Book[], sessions: ReadingSession[]) {
-  for (const book of books) {
-    await saveRemoteBook(book)
-  }
-  for (const session of sessions) {
-    await createRemoteSession(session)
-  }
+export async function importLocalLibrary(books: Book[], sessions: ReadingSession[]) {
+  return request<{ imported: boolean; reason?: string }>('/api/library/import', {
+    method: 'POST',
+    body: JSON.stringify({ books, sessions }),
+  })
 }

@@ -107,7 +107,9 @@ interface ReadingSession {
 
 ## Accounts, Identity, and Database
 
-Signed-in users store books, sessions, and follows in **Netlify Database** on the personal `leggo-app` site. Guests keep using localStorage on this device. After the first successful login, any local library is copied to the database once.
+Signed-in users store books, sessions, and follows in **Netlify Database** on the personal `leggo-app` site. Guests keep using localStorage on this device until they sign in.
+
+On Google or email login, the app copies this browser’s local books and sessions into the database **once**, only if that account is empty. If the account already has data, the local dump is not imported. After a successful import (or a skip because the account already has data), localStorage books and sessions are cleared so a later guest on the same browser cannot keep mutating the old cache. Signed-in reads and writes go only to the database.
 
 ### Enable Netlify Identity (dashboard-only)
 

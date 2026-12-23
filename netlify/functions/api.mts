@@ -1,6 +1,7 @@
 import type { Config } from '@netlify/functions'
 import { error, json, mapBook, mapSession, mapUser, requireUser, toIso } from './_shared'
-import type { Book, ReadingSession } from '../../src/lib/types'
+import { shouldImportLocalLibrary } from '../../src/lib/local-import'
+import type { Book, BookStatus, ReadingSession, TrackingMode } from '../../src/lib/types'
 
 export default async (req: Request) => {
   const url = new URL(req.url)
@@ -15,6 +16,7 @@ export default async (req: Request) => {
     if (path.startsWith('/api/books/') && req.method === 'DELETE') return handleDeleteBook(path.slice('/api/books/'.length))
     if (path === '/api/sessions' && req.method === 'GET') return handleListSessions()
     if (path === '/api/sessions' && req.method === 'POST') return handleCreateSession(req)
+    if (path === '/api/library/import' && req.method === 'POST') return handleImportLibrary(req)
     if (path === '/api/people' && req.method === 'GET') return handlePeople()
     if (path.startsWith('/api/people/') && req.method === 'GET') return handlePerson(path.slice('/api/people/'.length))
     if (path === '/api/follows' && req.method === 'POST') return handleFollow(req)
@@ -34,6 +36,7 @@ export const config: Config = {
     '/api/books',
     '/api/books/:id',
     '/api/sessions',
+    '/api/library/import',
     '/api/people',
     '/api/people/:id',
     '/api/follows',
@@ -183,6 +186,173 @@ async function handleCreateSession(req: Request) {
       durationMinutes: body.durationMinutes,
     } satisfies ReadingSession,
   }, 201)
+}
+
+const BOOK_STATUSES = new Set<BookStatus>(['want-to-read', 'reading', 'read', 'dnf'])
+const TRACKING_MODES = new Set<TrackingMode>(['pages', 'chapters'])
+
+function asId(value: unknown) {
+  if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 80)
+  return crypto.randomUUID()
+}
+
+function asText(value: unknown, max = 500) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, max) : null
+}
+
+function asInt(value: unknown) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.trunc(n) : null
+}
+
+function sanitizeBooks(input: unknown): Book[] {
+  if (!Array.isArray(input)) return []
+  const books: Book[] = []
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue
+    const body = raw as Partial<Book>
+    const title = asText(body.title, 300)
+    const author = asText(body.author, 300)
+    const status = BOOK_STATUSES.has(body.status as BookStatus) ? (body.status as BookStatus) : null
+    if (!title || !author || !status) continue
+    const trackingMode = TRACKING_MODES.has(body.trackingMode as TrackingMode)
+      ? (body.trackingMode as TrackingMode)
+      : undefined
+    books.push({
+      id: asId(body.id),
+      title,
+      author,
+      coverUrl: asText(body.coverUrl, 2000) ?? undefined,
+      status,
+      trackingMode,
+      pageCount: asInt(body.pageCount) ?? undefined,
+      currentPage: asInt(body.currentPage) ?? undefined,
+      chapterCount: asInt(body.chapterCount) ?? undefined,
+      currentChapter: asInt(body.currentChapter) ?? undefined,
+      startDate: asText(body.startDate, 32) ?? undefined,
+      finishDate: asText(body.finishDate, 32) ?? undefined,
+      genre: asText(body.genre, 80) ?? undefined,
+      reaction: asText(body.reaction, 40) ?? undefined,
+      isPrivate: body.isPrivate === true,
+      createdAt: asText(body.createdAt, 40) ?? new Date().toISOString(),
+    })
+  }
+  return books
+}
+
+function sanitizeSessions(input: unknown): ReadingSession[] {
+  if (!Array.isArray(input)) return []
+  const sessions: ReadingSession[] = []
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue
+    const body = raw as Partial<ReadingSession>
+    const date = asText(body.date, 32)
+    if (!date) continue
+    sessions.push({
+      id: asId(body.id),
+      bookId: asText(body.bookId, 80) ?? undefined,
+      date,
+      pagesRead: asInt(body.pagesRead) ?? undefined,
+      chaptersRead: asInt(body.chaptersRead) ?? undefined,
+      durationMinutes: asInt(body.durationMinutes) ?? undefined,
+    })
+  }
+  return sessions
+}
+
+async function handleImportLibrary(req: Request) {
+  const { identityUser, db, response } = await requireUser()
+  if (response || !identityUser || !db) return response!
+
+  const body = (await req.json().catch(() => ({}))) as { books?: unknown; sessions?: unknown }
+  const books = sanitizeBooks(body.books)
+  const sessions = sanitizeSessions(body.sessions)
+
+  const client = await db.pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [identityUser.id])
+
+    const counts = await client.query<{ books: number; sessions: number }>(
+      `SELECT
+         (SELECT COUNT(*)::int FROM books WHERE user_id = $1) AS books,
+         (SELECT COUNT(*)::int FROM reading_sessions WHERE user_id = $1) AS sessions`,
+      [identityUser.id],
+    )
+    const remoteBooks = counts.rows[0]?.books ?? 0
+    const remoteSessions = counts.rows[0]?.sessions ?? 0
+
+    if (!shouldImportLocalLibrary(remoteBooks, remoteSessions, books.length, sessions.length)) {
+      await client.query('COMMIT')
+      return json({
+        imported: false,
+        reason: remoteBooks > 0 || remoteSessions > 0 ? 'existing' : 'empty',
+      })
+    }
+
+    for (const book of books) {
+      await client.query(
+        `INSERT INTO books (
+          id, user_id, title, author, cover_url, status, tracking_mode,
+          page_count, current_page, chapter_count, current_chapter,
+          start_date, finish_date, genre, reaction, is_private, created_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, COALESCE($17::timestamptz, NOW())
+        )
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          book.id,
+          identityUser.id,
+          book.title,
+          book.author,
+          book.coverUrl ?? null,
+          book.status,
+          book.trackingMode ?? null,
+          book.pageCount ?? null,
+          book.currentPage ?? null,
+          book.chapterCount ?? null,
+          book.currentChapter ?? null,
+          book.startDate ?? null,
+          book.finishDate ?? null,
+          book.genre ?? null,
+          book.reaction ?? null,
+          book.isPrivate ?? false,
+          book.createdAt ?? null,
+        ],
+      )
+    }
+
+    const importedBookIds = new Set(books.map((book) => book.id))
+    for (const session of sessions) {
+      const bookId = session.bookId && importedBookIds.has(session.bookId) ? session.bookId : null
+      await client.query(
+        `INSERT INTO reading_sessions (
+          id, user_id, book_id, date, pages_read, chapters_read, duration_minutes
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          session.id,
+          identityUser.id,
+          bookId,
+          session.date,
+          session.pagesRead ?? null,
+          session.chaptersRead ?? null,
+          session.durationMinutes ?? null,
+        ],
+      )
+    }
+
+    await client.query('COMMIT')
+    return json({ imported: true, books: books.length, sessions: sessions.length }, 201)
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
 }
 
 async function handlePeople() {

@@ -1,5 +1,6 @@
 'use client';
 
+import { LOCAL_BOOKS_KEY, LOCAL_MIGRATED_KEY, LOCAL_SESSIONS_KEY } from './local-import';
 import { Book, ReadingSession, ReadingStats } from './types';
 import {
   createRemoteSession,
@@ -8,10 +9,6 @@ import {
   fetchSessions,
   saveRemoteBook,
 } from './remote';
-
-const BOOKS_KEY = 'reading-tracker-books';
-const SESSIONS_KEY = 'reading-tracker-sessions';
-const MIGRATED_KEY = 'reading-tracker-migrated';
 
 let remoteMode = false;
 
@@ -47,25 +44,22 @@ function setToStorage<T>(key: string, value: T): void {
 }
 
 export function getLocalBooks(): Book[] {
-  return getFromStorage<Book[]>(BOOKS_KEY, []);
+  return getFromStorage<Book[]>(LOCAL_BOOKS_KEY, []);
 }
 
 export function getLocalSessions(): ReadingSession[] {
-  return getFromStorage<ReadingSession[]>(SESSIONS_KEY, []);
+  return getFromStorage<ReadingSession[]>(LOCAL_SESSIONS_KEY, []);
 }
 
 export function hasLocalLibrary(): boolean {
   return getLocalBooks().length > 0 || getLocalSessions().length > 0;
 }
 
-export function markLocalMigrated(): void {
+export function clearLocalLibrary(): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(MIGRATED_KEY, '1');
-}
-
-export function wasLocalMigrated(): boolean {
-  if (typeof window === 'undefined') return false;
-  return localStorage.getItem(MIGRATED_KEY) === '1';
+  localStorage.removeItem(LOCAL_BOOKS_KEY);
+  localStorage.removeItem(LOCAL_SESSIONS_KEY);
+  localStorage.removeItem(LOCAL_MIGRATED_KEY);
 }
 
 export async function getBooks(): Promise<Book[]> {
@@ -96,7 +90,7 @@ export async function saveBook(book: Omit<Book, 'id' | 'createdAt'> & { id?: str
       const existingBook = books[index];
       const updatedBook = { ...existingBook, ...book };
       books[index] = updatedBook;
-      setToStorage(BOOKS_KEY, books);
+      setToStorage(LOCAL_BOOKS_KEY, books);
       return updatedBook;
     }
   }
@@ -107,7 +101,7 @@ export async function saveBook(book: Omit<Book, 'id' | 'createdAt'> & { id?: str
     createdAt: new Date().toISOString(),
   };
   books.push(newBook);
-  setToStorage(BOOKS_KEY, books);
+  setToStorage(LOCAL_BOOKS_KEY, books);
   return newBook;
 }
 
@@ -118,10 +112,10 @@ export async function deleteBook(id: string): Promise<void> {
   }
 
   const books = getLocalBooks().filter((book) => book.id !== id);
-  setToStorage(BOOKS_KEY, books);
+  setToStorage(LOCAL_BOOKS_KEY, books);
 
   const sessions = getLocalSessions().filter((session) => session.bookId !== id);
-  setToStorage(SESSIONS_KEY, sessions);
+  setToStorage(LOCAL_SESSIONS_KEY, sessions);
 }
 
 export async function getSessions(): Promise<ReadingSession[]> {
@@ -146,7 +140,7 @@ export async function logReadingSession(session: Omit<ReadingSession, 'id'>): Pr
 
   const sessions = getLocalSessions();
   sessions.push(newSession);
-  setToStorage(SESSIONS_KEY, sessions);
+  setToStorage(LOCAL_SESSIONS_KEY, sessions);
   return newSession;
 }
 

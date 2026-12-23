@@ -17,14 +17,13 @@ import type { User as IdentityUser } from '@netlify/identity';
 import { AuthContext, toAppUser } from '@/lib/auth';
 import { User } from '@/lib/types';
 import {
+  clearLocalLibrary,
   getLocalBooks,
   getLocalSessions,
   hasLocalLibrary,
-  markLocalMigrated,
   setRemoteMode,
-  wasLocalMigrated,
 } from '@/lib/store';
-import { migrateLocalLibrary } from '@/lib/remote';
+import { importLocalLibrary } from '@/lib/remote';
 
 const AUTH_HASH_PATTERN = /^#(confirmation_token|recovery_token|invite_token|email_change_token|access_token)=/;
 
@@ -55,13 +54,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Identity can be on before the first database deploy.
     }
 
-    if (hasLocalLibrary() && !wasLocalMigrated()) {
-      try {
-        await migrateLocalLibrary(getLocalBooks(), getLocalSessions());
-        markLocalMigrated();
-      } catch (err) {
-        console.error('Failed to migrate local library', err);
+    try {
+      if (hasLocalLibrary()) {
+        await importLocalLibrary(getLocalBooks(), getLocalSessions());
       }
+      clearLocalLibrary();
+    } catch (err) {
+      console.error('Failed to import local library', err);
     }
   }, []);
 
