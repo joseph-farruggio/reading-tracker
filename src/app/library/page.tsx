@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { OwnBookshelfByMonth } from '@/components/BookshelfByMonth';
+import { PageHeader } from '@/components/PageHeader';
 import { Book, BookStatus } from '@/lib/types';
 import { getBooks } from '@/lib/store';
 import { useAuth } from '@/lib/auth';
@@ -44,14 +45,14 @@ export default function Library() {
 
   return (
     <div className="px-6 pt-14 space-y-6">
-      <div className="flex items-baseline justify-between gap-4 animate-fade-up">
-        <h1 className="font-display text-3xl text-ink dark:text-cream">
-          Library
-        </h1>
-        <Link href="/account" className="text-sm font-medium text-sage shrink-0">
-          Import
-        </Link>
-      </div>
+      <PageHeader
+        title="Library"
+        action={
+          <Link href="/account" className="inline-flex h-9 items-center text-sm font-medium text-sage">
+            Import
+          </Link>
+        }
+      />
 
       {/* Tabs */}
       <div className="relative animate-fade-up stagger-1">

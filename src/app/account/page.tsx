@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CsvImport } from '@/components/CsvImport';
+import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
 
 export default function AccountPage() {
@@ -9,8 +10,8 @@ export default function AccountPage() {
 
   return (
     <div className="px-6 pt-14 pb-8 space-y-8">
-      <div className="space-y-2 animate-fade-up">
-        <h1 className="font-display text-3xl text-ink dark:text-cream">Account</h1>
+      <div className="space-y-2">
+        <PageHeader title="Account" />
         {ready && isAuthenticated ? (
           <p className="text-sm text-muted">{user?.email || user?.name}</p>
         ) : (
