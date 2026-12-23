@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Book } from '@/lib/types';
 import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getSessions } from '@/lib/store';
 import { AccountMenu } from '@/components/AccountMenu';
-import { AmendMissedDays } from '@/components/AmendMissedDays';
+import { AmendMissedDays, StatusToast } from '@/components/AmendMissedDays';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
 import { labelMissedDate, localIsoDate, missedDayKind, readingDateErrorMessage } from '@/lib/streak';
@@ -240,11 +240,10 @@ export default function Home() {
         <AmendMissedDays
           loggedDates={loggedDates}
           saving={savingDate}
-          error={amendError}
-          confirmation={amendConfirmation}
           onConfirm={handleMissedDates}
         />
       </section>
+      <StatusToast confirmation={amendConfirmation} error={amendError} />
 
       {/* Book Picker Modal */}
       {showBookPicker && (

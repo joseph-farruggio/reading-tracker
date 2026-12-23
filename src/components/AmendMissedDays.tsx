@@ -27,17 +27,55 @@ function dateLabel(iso: string) {
   }).format(parseLocalIso(iso));
 }
 
+export function StatusToast({
+  confirmation,
+  error,
+}: {
+  confirmation: string | null;
+  error: string | null;
+}) {
+  const message = error || confirmation;
+  const [shown, setShown] = useState<string | null>(message);
+  const [open, setOpen] = useState(Boolean(message));
+  const [tone, setTone] = useState<'error' | 'ok'>(error ? 'error' : 'ok');
+
+  useEffect(() => {
+    if (message) {
+      setShown(message);
+      setOpen(true);
+      setTone(error ? 'error' : 'ok');
+      return;
+    }
+    setOpen(false);
+    const timeout = window.setTimeout(() => setShown(null), 200);
+    return () => window.clearTimeout(timeout);
+  }, [message, error]);
+
+  if (!shown || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 bottom-28 z-[90] flex justify-center px-6">
+      <p
+        role="status"
+        aria-live="polite"
+        className={`max-w-[420px] rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium shadow-elevated transition-opacity duration-200 ${
+          open ? 'opacity-100' : 'opacity-0'
+        } ${tone === 'error' ? 'text-ember' : 'text-sage'}`}
+      >
+        {shown}
+      </p>
+    </div>,
+    document.body,
+  );
+}
+
 export function AmendMissedDays({
   loggedDates,
   saving,
-  error,
-  confirmation,
   onConfirm,
 }: {
   loggedDates: string[];
   saving: boolean;
-  error: string | null;
-  confirmation: string | null;
   onConfirm: (dates: string[]) => void;
 }) {
   const [now, setNow] = useState<Date | null>(null);
@@ -116,8 +154,6 @@ export function AmendMissedDays({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [present, dismiss]);
-
-  if (!present && missed.length === 0 && !confirmation && !error) return null;
 
   const month = months[Math.min(monthCursor, Math.max(months.length - 1, 0))];
   const cells = month && now ? monthGrid(month.year, month.monthIndex) : [];
@@ -285,8 +321,10 @@ export function AmendMissedDays({
     </div>
   ) : null;
 
+  if (missed.length === 0 && !sheet) return null;
+
   return (
-    <div className="space-y-3">
+    <>
       {missed.length > 0 ? (
         <button
           ref={triggerRef}
@@ -300,14 +338,8 @@ export function AmendMissedDays({
           Missed a day?
         </button>
       ) : null}
-      {confirmation ? (
-        <p className="text-sm font-medium text-sage">{confirmation}</p>
-      ) : null}
-      {error ? (
-        <p className="text-sm text-ember">{error}</p>
-      ) : null}
       {sheet && typeof document !== 'undefined' ? createPortal(sheet, document.body) : null}
-    </div>
+    </>
   );
 }
 
