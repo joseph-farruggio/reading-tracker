@@ -1,0 +1,35 @@
+export interface Person {
+  id: string;
+  name: string;
+  /** Shown in the people strip when there is no photo. */
+  initial: string;
+  avatarUrl?: string;
+}
+
+/**
+ * A book as it appears in someone else's house.
+ * Status is only reading / read / dnf — want-to-read stays off the house.
+ * Progress (pages, chapters) is never part of this shape.
+ */
+export type SocialBookStatus = 'reading' | 'read' | 'dnf';
+
+export interface SocialBook {
+  id: string;
+  title: string;
+  author: string;
+  coverUrl?: string;
+  status: SocialBookStatus;
+  /** YYYY-MM-DD, shown to visitors when the owner shares it. */
+  startDate?: string;
+  /** YYYY-MM-DD, shown to visitors when the owner shares it. */
+  finishDate?: string;
+  /** ISO datetime of their last log. Used to infer live-tonight warmth. */
+  lastLoggedAt?: string;
+  /** Optional one-liner left on finish. */
+  reaction?: string;
+}
+
+export interface PersonLibrary {
+  person: Person;
+  books: SocialBook[];
+}
