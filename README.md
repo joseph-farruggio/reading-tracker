@@ -111,29 +111,21 @@ Signed-in users store books, sessions, and follows in **Netlify Database** on th
 
 ### Enable Netlify Identity (dashboard-only)
 
-Identity has no public enable API. Joey needs to click this once on the personal team:
+Identity is **enabled** on [leggo-app](https://app.netlify.com/projects/leggo-app/identity) (email/password, open registration, confirmation emails on). Remaining dashboard step is Google:
 
-1. Open [Identity for leggo-app](https://app.netlify.com/projects/leggo-app/identity).
-2. Click **Enable Identity**.
-3. Under **Registration**, leave it **Open** (or switch to Invite only if you want a closed beta).
-4. Optional but recommended: check **autoconfirm** under Emails if you do not want a confirmation email during testing.
+1. Open [Identity → Registration → External providers](https://app.netlify.com/projects/leggo-app/identity?tab=registration#external-providers).
+2. Turn on **Google**.
+3. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
+4. Add the authorized redirect URI shown in that Netlify form (typically `https://leggo-app.netlify.app/.netlify/identity/callback`).
+5. Paste the Client ID and Client Secret into Netlify. Do not put them in this repo.
+
+Optional: check **autoconfirm** under Emails if you do not want a confirmation email during testing.
 
 Identity does not work under `netlify dev`. Test login on a deploy.
 
-### Google login (Google Cloud client required)
-
-The app already calls `oauthLogin('google')` and shows a Google button only if Identity reports Google as enabled. Joey has to paste a Google OAuth client into Netlify:
-
-1. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
-2. Add the authorized redirect URI shown in Netlify Identity → Registration → External providers → Google. It is typically:
-   `https://leggo-app.netlify.app/.netlify/identity/callback`
-3. Copy the Client ID and Client Secret into that same Netlify Google provider form. Do not put them in this repo.
-
 ### Database
 
-`@netlify/database` is installed. The first deploy of this branch provisions the database on Joey's personal team and applies `netlify/database/migrations`. Preview deploys get their own database branch.
-
-`leggo-app` is not Git-connected yet. Connect this GitHub repo under [Project configuration → Build & deploy](https://app.netlify.com/projects/leggo-app/configuration/deploys#continuous-deployment) so PRs and `main` deploy automatically. Until then, production stays on the last CLI deploy.
+`@netlify/database` is installed. Git continuous deployment is connected to this repo (`main`). The first deploy of a commit that includes this package provisions the database on Joey's personal team and applies `netlify/database/migrations`. Preview deploys get their own database branch.
 
 ## Deployment
 
