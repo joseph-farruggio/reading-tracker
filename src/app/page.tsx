@@ -3,9 +3,11 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Book } from '@/lib/types';
-import { getReadingStats, hasReadToday, markReadToday, getCurrentlyReading, getSessions } from '@/lib/store';
+import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getMissedReadingDates, getSessions } from '@/lib/store';
 import { AccountMenu } from '@/components/AccountMenu';
+import { AmendMissedDays } from '@/components/AmendMissedDays';
 import { useAuth } from '@/lib/auth';
+import { labelMissedDate, localIsoDate, readingDateErrorMessage } from '@/lib/streak';
 
 function StreakFlame({ active }: { active: boolean }) {
   return (
@@ -69,38 +71,47 @@ export default function Home() {
   const [currentBooks, setCurrentBooks] = useState<Book[]>([]);
   const [mounted, setMounted] = useState(false);
   const [showBookPicker, setShowBookPicker] = useState(false);
+  const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [justLogged, setJustLogged] = useState<string | null>(null);
+  const [missedDates, setMissedDates] = useState<string[]>([]);
+  const [savingDate, setSavingDate] = useState(false);
+  const [amendError, setAmendError] = useState<string | null>(null);
+  const [amendConfirmation, setAmendConfirmation] = useState<string | null>(null);
   const { ready } = useAuth();
+
+  const refreshReading = async () => {
+    const stats = await getReadingStats();
+    const alreadyRead = await hasReadToday();
+    const missed = await getMissedReadingDates();
+    const books = await getCurrentlyReading();
+    const sessions = await getSessions();
+
+    const bookLastRead = new Map<string, string>();
+    sessions.forEach(s => {
+      if (s.bookId && (!bookLastRead.has(s.bookId) || s.date > bookLastRead.get(s.bookId)!)) {
+        bookLastRead.set(s.bookId, s.date);
+      }
+    });
+
+    books.sort((a, b) => {
+      const aDate = bookLastRead.get(a.id) || a.createdAt;
+      const bDate = bookLastRead.get(b.id) || b.createdAt;
+      return bDate.localeCompare(aDate);
+    });
+
+    setStreak(stats.currentStreak);
+    setReadToday(alreadyRead);
+    setMissedDates(missed);
+    setCurrentBooks(books);
+  };
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
     (async () => {
     try {
-      const stats = await getReadingStats();
-      const alreadyRead = await hasReadToday();
+      await refreshReading();
       if (cancelled) return;
-      setStreak(stats.currentStreak);
-      setReadToday(alreadyRead);
-      
-      const books = await getCurrentlyReading();
-      const sessions = await getSessions();
-      if (cancelled) return;
-      
-      const bookLastRead = new Map<string, string>();
-      sessions.forEach(s => {
-        if (s.bookId && (!bookLastRead.has(s.bookId) || s.date > bookLastRead.get(s.bookId)!)) {
-          bookLastRead.set(s.bookId, s.date);
-        }
-      });
-      
-      books.sort((a, b) => {
-        const aDate = bookLastRead.get(a.id) || a.createdAt;
-        const bDate = bookLastRead.get(b.id) || b.createdAt;
-        return bDate.localeCompare(aDate);
-      });
-      
-      setCurrentBooks(books);
     } catch (e) {
       console.error('Failed to load reading data:', e);
     } finally {
@@ -112,32 +123,59 @@ export default function Home() {
     };
   }, [ready]);
 
+  const logDate = async (date: string, bookId?: string) => {
+    setSavingDate(true);
+    setAmendError(null);
+    try {
+      await markReadOnDate(date, bookId);
+      await refreshReading();
+      if (date !== localIsoDate()) {
+        setAmendConfirmation(`Logged ${labelMissedDate(date)}`);
+        window.setTimeout(() => setAmendConfirmation(null), 2000);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : readingDateErrorMessage('invalid');
+      setAmendError(message);
+    } finally {
+      setSavingDate(false);
+      setShowBookPicker(false);
+      setPendingDate(null);
+    }
+  };
+
   const handleLogReading = () => {
-    if (readToday) return;
-    
+    if (readToday || savingDate) return;
+    const today = localIsoDate();
+
     if (currentBooks.length === 0) {
-      void markReadToday();
-      setReadToday(true);
-      setStreak(s => s + 1);
+      void logDate(today);
       return;
     }
-    
+
     if (currentBooks.length === 1) {
-      handleSelectBook(currentBooks[0]);
+      handleSelectBook(currentBooks[0], today);
       return;
     }
-    
+
+    setPendingDate(today);
     setShowBookPicker(true);
   };
 
-  const handleSelectBook = (book: Book) => {
-    void markReadToday(book.id);
-    setReadToday(true);
-    setStreak(s => s + 1);
+  const handleSelectBook = (book: Book, date = pendingDate || localIsoDate()) => {
     setJustLogged(book.id);
-    setShowBookPicker(false);
-    
-    setTimeout(() => setJustLogged(null), 2000);
+    void logDate(date, book.id);
+    window.setTimeout(() => setJustLogged(null), 2000);
+  };
+
+  const handleMissedDate = (date: string) => {
+    if (savingDate) return;
+    setAmendConfirmation(null);
+    if (currentBooks.length <= 1) {
+      void logDate(date, currentBooks[0]?.id);
+      return;
+    }
+    setPendingDate(date);
+    setShowBookPicker(true);
   };
 
   return (
@@ -176,18 +214,30 @@ export default function Home() {
         ) : (
           <button
             onClick={handleLogReading}
-            className="w-full py-5 rounded-2xl font-medium text-[15px] tracking-tight bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated hover:shadow-glow-sage active:scale-[0.98] transition-all duration-200"
+            disabled={savingDate}
+            className="w-full py-5 rounded-2xl font-medium text-[15px] tracking-tight bg-ink dark:bg-cream text-cream dark:text-ink shadow-elevated hover:shadow-glow-sage active:scale-[0.98] disabled:opacity-50 transition-all duration-200"
           >
             I read today
           </button>
         )}
+
+        <AmendMissedDays
+          dates={missedDates}
+          saving={savingDate}
+          error={amendError}
+          confirmation={amendConfirmation}
+          onPick={handleMissedDate}
+        />
       </section>
 
       {/* Book Picker Modal */}
       {showBookPicker && (
         <div 
           className="fixed inset-0 z-50 flex items-end justify-center"
-          onClick={() => setShowBookPicker(false)}
+          onClick={() => {
+            setShowBookPicker(false);
+            setPendingDate(null);
+          }}
         >
           <div className="absolute inset-0 bg-ink/40 dark:bg-black/60 backdrop-blur-sm animate-fade-in" />
           
@@ -197,9 +247,16 @@ export default function Home() {
           >
             <div className="w-12 h-1 bg-muted/30 rounded-full mx-auto mb-6" />
             
-            <h2 className="font-display text-xl text-center text-ink dark:text-cream mb-6">
+            <h2 className="font-display text-xl text-center text-ink dark:text-cream mb-2">
               What did you read?
             </h2>
+            {pendingDate && pendingDate !== localIsoDate() ? (
+              <p className="text-center text-sm text-muted mb-6">
+                {labelMissedDate(pendingDate)}
+              </p>
+            ) : (
+              <div className="mb-6" />
+            )}
             
             <div className="flex justify-center gap-4 flex-wrap">
               {currentBooks.map((book) => (

@@ -2,6 +2,13 @@
 
 import { hydrateFinish, resolvedFinish } from './finish-date';
 import { LOCAL_BOOKS_KEY, LOCAL_MIGRATED_KEY, LOCAL_SESSIONS_KEY } from './local-import';
+import {
+  computeStreak,
+  localIsoDate,
+  missedDatesInWindow,
+  readingDateError,
+  readingDateErrorMessage,
+} from './streak';
 import { Book, ReadingSession, ReadingStats } from './types';
 import {
   createRemoteSession,
@@ -145,50 +152,33 @@ export async function logReadingSession(session: Omit<ReadingSession, 'id'>): Pr
   return newSession;
 }
 
-export async function hasReadToday(): Promise<boolean> {
-  const today = new Date().toISOString().split('T')[0];
+export async function hasReadOnDate(date: string): Promise<boolean> {
   const sessions = await getSessions();
-  return sessions.some((session) => session.date === today);
+  return sessions.some((session) => session.date === date);
+}
+
+export async function hasReadToday(): Promise<boolean> {
+  return hasReadOnDate(localIsoDate());
+}
+
+export async function markReadOnDate(
+  date: string,
+  bookId?: string,
+  pagesRead?: number,
+  chaptersRead?: number,
+): Promise<ReadingSession> {
+  const error = readingDateError(date);
+  if (error) throw new Error(readingDateErrorMessage(error));
+  return logReadingSession({ bookId, date, pagesRead, chaptersRead });
 }
 
 export async function markReadToday(bookId?: string, pagesRead?: number, chaptersRead?: number): Promise<ReadingSession> {
-  const today = new Date().toISOString().split('T')[0];
-  return logReadingSession({ bookId, date: today, pagesRead, chaptersRead });
+  return markReadOnDate(localIsoDate(), bookId, pagesRead, chaptersRead);
 }
 
-function getDateStreak(dates: Set<string>): { current: number; best: number } {
-  if (dates.size === 0) return { current: 0, best: 0 };
-
-  const sortedDates = Array.from(dates).sort().reverse();
-  const today = new Date().toISOString().split('T')[0];
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-
-  let current = 0;
-  let best = 0;
-  let streak = 0;
-  let checkDate = new Date(sortedDates[0]);
-
-  if (sortedDates[0] !== today && sortedDates[0] !== yesterday) {
-    current = 0;
-  } else {
-    for (const dateStr of sortedDates) {
-      const expectedDate = checkDate.toISOString().split('T')[0];
-      if (dateStr === expectedDate) {
-        streak++;
-        checkDate = new Date(checkDate.getTime() - 86400000);
-      } else {
-        if (current === 0) current = streak;
-        best = Math.max(best, streak);
-        streak = 1;
-        checkDate = new Date(dateStr);
-        checkDate = new Date(checkDate.getTime() - 86400000);
-      }
-    }
-    if (current === 0) current = streak;
-    best = Math.max(best, streak);
-  }
-
-  return { current, best };
+export async function getMissedReadingDates(): Promise<string[]> {
+  const sessions = await getSessions();
+  return missedDatesInWindow(sessions.map((session) => session.date));
 }
 
 export async function getReadingStats(): Promise<ReadingStats> {
@@ -196,8 +186,7 @@ export async function getReadingStats(): Promise<ReadingStats> {
   const sessions = await getSessions();
   const thisYear = new Date().getFullYear();
 
-  const sessionDates = new Set(sessions.map((s) => s.date));
-  const { current: currentStreak, best: bestStreak } = getDateStreak(sessionDates);
+  const { current: currentStreak, best: bestStreak } = computeStreak(sessions.map((s) => s.date));
 
   const booksReadThisYear = books.filter((book) => {
     if (book.status !== 'read') return false;
@@ -206,7 +195,7 @@ export async function getReadingStats(): Promise<ReadingStats> {
   }).length;
 
   const pagesReadThisYear = sessions
-    .filter((s) => new Date(s.date).getFullYear() === thisYear)
+    .filter((s) => s.date.startsWith(String(thisYear)))
     .reduce((sum, s) => sum + (s.pagesRead || 0), 0);
 
   return {

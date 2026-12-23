@@ -2,6 +2,7 @@ import type { Config } from '@netlify/functions'
 import { error, json, mapBook, mapSession, mapUser, requireUser, toIso } from './_shared'
 import { parseFinishDate } from '../../src/lib/finish-date'
 import { shouldImportLocalLibrary } from '../../src/lib/local-import'
+import { readingDateErrorMessage, serverReadingDateError } from '../../src/lib/streak'
 import type { Book, BookStatus, ReadingSession, TrackingMode } from '../../src/lib/types'
 
 export default async (req: Request) => {
@@ -168,6 +169,8 @@ async function handleCreateSession(req: Request) {
   if (response || !identityUser || !db) return response!
   const body = (await req.json()) as Partial<ReadingSession>
   if (!body.date) return error('date is required')
+  const dateError = serverReadingDateError(body.date)
+  if (dateError) return error(readingDateErrorMessage(dateError))
   const id = body.id || crypto.randomUUID()
 
   await db.sql`
