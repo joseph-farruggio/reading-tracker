@@ -1,6 +1,7 @@
 import { getUser } from '@netlify/identity'
 import { getDatabase } from '@netlify/database'
 import type { User as IdentityUser } from '@netlify/identity'
+import { hydrateFinish } from '../../src/lib/finish-date'
 import type { Book, BookStatus, ReadingSession, TrackingMode, User } from '../../src/lib/types'
 
 export type Db = ReturnType<typeof getDatabase>
@@ -78,6 +79,8 @@ type BookRow = {
   current_chapter: number | null
   start_date: string | null
   finish_date: string | null
+  finish_month: number | null
+  finish_year: number | null
   genre: string | null
   reaction: string | null
   is_private: boolean | null
@@ -113,7 +116,7 @@ export function mapUser(row: UserRow): User & { username?: string } {
 }
 
 export function mapBook(row: BookRow): Book {
-  return {
+  return hydrateFinish({
     id: row.id,
     title: row.title,
     author: row.author,
@@ -126,11 +129,13 @@ export function mapBook(row: BookRow): Book {
     currentChapter: row.current_chapter ?? undefined,
     startDate: row.start_date ?? undefined,
     finishDate: row.finish_date ?? undefined,
+    finishMonth: row.finish_month,
+    finishYear: row.finish_year,
     genre: row.genre ?? undefined,
     reaction: row.reaction ?? undefined,
     isPrivate: row.is_private ?? false,
     createdAt: iso(row.created_at),
-  }
+  })
 }
 
 export function mapSession(row: SessionRow): ReadingSession {

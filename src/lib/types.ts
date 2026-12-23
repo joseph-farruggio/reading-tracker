@@ -13,7 +13,10 @@ export interface Book {
   chapterCount?: number;
   currentChapter?: number;
   startDate?: string;
-  finishDate?: string;
+  finishDate?: string | null;
+  /** 1–12. Null means the reader skipped a finish date. */
+  finishMonth?: number | null;
+  finishYear?: number | null;
   genre?: string;
   reaction?: string;
   isPrivate?: boolean;

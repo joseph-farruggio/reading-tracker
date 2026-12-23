@@ -6,6 +6,7 @@ import { HouseBookSheet } from '@/components/HouseBookSheet';
 import { HouseCover } from '@/components/HouseCover';
 import { InviteFriend } from '@/components/InviteFriend';
 import { getPeople, getPersonLibrary, rememberLastPerson } from '@/lib/social/people';
+import { PeopleBookshelfByMonth } from '@/components/BookshelfByMonth';
 import {
   filterBookshelf,
   getBookshelf,
@@ -200,16 +201,7 @@ export function HouseView({ personId }: { personId?: string }) {
                     No books in this genre
                   </p>
                 ) : (
-                  <div className="grid grid-cols-3 gap-3">
-                    {visibleShelf.map((book) => (
-                      <HouseCover
-                        key={book.id}
-                        book={book}
-                        size="shelf"
-                        onSelect={setSelected}
-                      />
-                    ))}
-                  </div>
+                  <PeopleBookshelfByMonth books={visibleShelf} onSelect={setSelected} />
                 )}
               </>
             )}

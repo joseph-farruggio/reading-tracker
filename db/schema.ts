@@ -25,6 +25,8 @@ export const books = pgTable('books', {
   currentChapter: integer('current_chapter'),
   startDate: text('start_date'),
   finishDate: text('finish_date'),
+  finishMonth: integer('finish_month'),
+  finishYear: integer('finish_year'),
   genre: text('genre'),
   reaction: text('reaction'),
   isPrivate: boolean('is_private').default(false).notNull(),

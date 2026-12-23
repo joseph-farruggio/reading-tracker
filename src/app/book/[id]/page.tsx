@@ -2,6 +2,14 @@
 
 import { useState, useEffect, use, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
+import { FinishDatePickers } from '@/components/FinishDatePickers';
+import {
+  currentFinishMonthYear,
+  finishFieldsCleared,
+  finishFieldsForMonthYear,
+  finishFieldsForSkip,
+  resolvedFinish,
+} from '@/lib/finish-date';
 import { Book, BookStatus, TrackingMode } from '@/lib/types';
 import { getBook, saveBook, deleteBook, markReadToday } from '@/lib/store';
 import { useAuth } from '@/lib/auth';
@@ -16,6 +24,9 @@ function BookDetailContent({ id }: { id: string }) {
   const [editPages, setEditPages] = useState('');
   const [editChapters, setEditChapters] = useState('');
   const [progressAnimating, setProgressAnimating] = useState(false);
+  const nowFinish = currentFinishMonthYear();
+  const [finishMonth, setFinishMonth] = useState(nowFinish.month);
+  const [finishYear, setFinishYear] = useState(nowFinish.year);
   const { ready } = useAuth();
 
   useEffect(() => {
@@ -31,6 +42,10 @@ function BookDetailContent({ id }: { id: string }) {
         setEditAuthor(foundBook.author);
         setEditPages(foundBook.pageCount?.toString() || '');
         setEditChapters(foundBook.chapterCount?.toString() || '');
+        const finish = resolvedFinish(foundBook);
+        const fallback = currentFinishMonthYear();
+        setFinishMonth(finish?.month ?? fallback.month);
+        setFinishYear(finish?.year ?? fallback.year);
       }
     } catch (e) {
       console.error('Failed to load book:', e);
@@ -74,27 +89,41 @@ function BookDetailContent({ id }: { id: string }) {
     setBook(updated);
   };
 
-  const handleMarkFinished = async () => {
+  const persistFinished = async (choice: 'dated' | 'skip') => {
     if (!book) return;
-    const today = new Date().toISOString().split('T')[0];
+    const fields = choice === 'skip'
+      ? finishFieldsForSkip()
+      : finishFieldsForMonthYear(finishMonth, finishYear);
     const updated = await saveBook({
       ...book,
       status: 'read',
       currentPage: book.pageCount || book.currentPage,
       currentChapter: book.chapterCount || book.currentChapter,
-      finishDate: today,
+      ...fields,
     });
     setBook(updated);
   };
 
+  const handleMarkFinished = async () => {
+    await persistFinished('dated');
+  };
+
+  const handleSkipFinishDate = async () => {
+    await persistFinished('skip');
+  };
+
   const handleChangeStatus = async (status: BookStatus) => {
-    if (!book) return;
+    if (!book || status === book.status) return;
+    if (status === 'read') {
+      await persistFinished('dated');
+      return;
+    }
     const today = new Date().toISOString().split('T')[0];
     const updated = await saveBook({
       ...book,
       status,
       startDate: status === 'reading' ? book.startDate || today : book.startDate,
-      finishDate: status === 'read' ? today : undefined,
+      ...finishFieldsCleared(),
       currentPage: status === 'reading' ? book.currentPage || 0 : book.currentPage,
     });
     setBook(updated);
@@ -149,7 +178,7 @@ function BookDetailContent({ id }: { id: string }) {
   })();
 
   return (
-    <div className="px-6 pt-14 space-y-8">
+    <div className="px-6 pt-14 pb-8 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between animate-fade-up">
         <button
@@ -295,6 +324,35 @@ function BookDetailContent({ id }: { id: string }) {
         </div>
       )}
 
+      {!editing && (book.status === 'reading' || book.status === 'read') && (
+        <div className="space-y-3 animate-fade-up stagger-2">
+          <FinishDatePickers
+            month={finishMonth}
+            year={finishYear}
+            onMonth={setFinishMonth}
+            onYear={setFinishYear}
+            undated={book.status === 'read' && !resolvedFinish(book)}
+            onSkip={handleSkipFinishDate}
+          />
+          {book.status === 'reading' ? (
+            <button
+              onClick={handleMarkFinished}
+              className="w-full py-4 rounded-xl text-sm font-medium text-sage bg-sage/8 hover:bg-sage/12 active:scale-[0.98] transition-all duration-200"
+            >
+              Mark as finished
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleMarkFinished}
+              className="w-full py-3 rounded-xl text-sm font-medium text-sage bg-sage/8 hover:bg-sage/12 active:scale-[0.98] transition-all duration-200"
+            >
+              Save date
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Progress */}
       {!editing && book.status === 'reading' && (book.pageCount || book.chapterCount) && (
         <div className="space-y-5 animate-fade-up stagger-3">
@@ -393,13 +451,6 @@ function BookDetailContent({ id }: { id: string }) {
               </div>
             )}
           </div>
-
-          <button
-            onClick={handleMarkFinished}
-            className="w-full py-4 rounded-xl text-sm font-medium text-sage bg-sage/8 hover:bg-sage/12 active:scale-[0.98] transition-all duration-200"
-          >
-            Mark as finished
-          </button>
         </div>
       )}
 

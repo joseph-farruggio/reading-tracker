@@ -1,5 +1,6 @@
 'use client';
 
+import { hydrateFinish, resolvedFinish } from './finish-date';
 import { LOCAL_BOOKS_KEY, LOCAL_MIGRATED_KEY, LOCAL_SESSIONS_KEY } from './local-import';
 import { Book, ReadingSession, ReadingStats } from './types';
 import {
@@ -44,7 +45,7 @@ function setToStorage<T>(key: string, value: T): void {
 }
 
 export function getLocalBooks(): Book[] {
-  return getFromStorage<Book[]>(LOCAL_BOOKS_KEY, []);
+  return getFromStorage<Book[]>(LOCAL_BOOKS_KEY, []).map(hydrateFinish);
 }
 
 export function getLocalSessions(): ReadingSession[] {
@@ -199,8 +200,9 @@ export async function getReadingStats(): Promise<ReadingStats> {
   const { current: currentStreak, best: bestStreak } = getDateStreak(sessionDates);
 
   const booksReadThisYear = books.filter((book) => {
-    if (book.status !== 'read' || !book.finishDate) return false;
-    return new Date(book.finishDate).getFullYear() === thisYear;
+    if (book.status !== 'read') return false;
+    const finish = resolvedFinish(book);
+    return finish?.year === thisYear;
   }).length;
 
   const pagesReadThisYear = sessions
