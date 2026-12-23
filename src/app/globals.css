@@ -191,6 +191,21 @@ body {
     0 8px 24px var(--color-sage-glow);
 }
 
+.shadow-glow-ember {
+  box-shadow:
+    0 2px 8px var(--color-ember-glow),
+    0 8px 20px var(--color-ember-glow);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
