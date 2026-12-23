@@ -120,3 +120,10 @@ export async function importLocalLibrary(books: Book[], sessions: ReadingSession
     body: JSON.stringify({ books, sessions }),
   })
 }
+
+export async function appendRemoteBooks(books: Book[]) {
+  return request<{ books: Book[]; added: number; skipped: number }>('/api/library/append', {
+    method: 'POST',
+    body: JSON.stringify({ books }),
+  })
+}

@@ -150,6 +150,17 @@ export function finishFieldsForMonthYear(month: number, year: number) {
   }
 }
 
+export function finishFieldsFromParsed(parsed: ResolvedFinish & { day?: number }) {
+  return {
+    finishMonth: parsed.month,
+    finishYear: parsed.year,
+    finishDate:
+      parsed.day != null
+        ? `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(parsed.day).padStart(2, '0')}`
+        : null,
+  }
+}
+
 export function finishFieldsForSkip() {
   return {
     finishMonth: null,

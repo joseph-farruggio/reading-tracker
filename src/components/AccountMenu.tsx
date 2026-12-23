@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 
 export function AccountMenu() {
-  const { user, isAuthenticated, logout, ready } = useAuth();
+  const { user, isAuthenticated, ready } = useAuth();
 
   if (!ready) return null;
 
@@ -20,9 +20,8 @@ export function AccountMenu() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => logout()}
+    <Link
+      href="/account"
       className="flex items-center gap-2 text-sm text-muted"
       title={`Signed in as ${user?.email}`}
     >
@@ -33,7 +32,7 @@ export function AccountMenu() {
           (user?.name || 'R').slice(0, 1).toUpperCase()
         )}
       </span>
-      Sign out
-    </button>
+      Account
+    </Link>
   );
 }

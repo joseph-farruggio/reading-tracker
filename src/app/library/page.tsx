@@ -44,9 +44,14 @@ export default function Library() {
 
   return (
     <div className="px-6 pt-14 space-y-6">
-      <h1 className="font-display text-3xl text-ink dark:text-cream animate-fade-up">
-        Library
-      </h1>
+      <div className="flex items-baseline justify-between gap-4 animate-fade-up">
+        <h1 className="font-display text-3xl text-ink dark:text-cream">
+          Library
+        </h1>
+        <Link href="/account" className="text-sm font-medium text-sage shrink-0">
+          Import
+        </Link>
+      </div>
 
       {/* Tabs */}
       <div className="relative animate-fade-up stagger-1">

@@ -1,5 +1,6 @@
 import type { Config } from '@netlify/functions'
 import { error, json, mapBook, mapSession, mapUser, requireUser, toIso } from './_shared'
+import { filterNewBooks } from '../../src/lib/csv-import'
 import { parseFinishDate } from '../../src/lib/finish-date'
 import { shouldImportLocalLibrary } from '../../src/lib/local-import'
 import { readingDateErrorMessage, serverReadingDateError } from '../../src/lib/streak'
@@ -19,6 +20,7 @@ export default async (req: Request) => {
     if (path === '/api/sessions' && req.method === 'GET') return handleListSessions()
     if (path === '/api/sessions' && req.method === 'POST') return handleCreateSession(req)
     if (path === '/api/library/import' && req.method === 'POST') return handleImportLibrary(req)
+    if (path === '/api/library/append' && req.method === 'POST') return handleAppendLibrary(req)
     if (path === '/api/people' && req.method === 'GET') return handlePeople()
     if (path.startsWith('/api/people/') && req.method === 'GET') return handlePerson(path.slice('/api/people/'.length))
     if (path === '/api/follows' && req.method === 'POST') return handleFollow(req)
@@ -39,6 +41,7 @@ export const config: Config = {
     '/api/books/:id',
     '/api/sessions',
     '/api/library/import',
+    '/api/library/append',
     '/api/people',
     '/api/people/:id',
     '/api/follows',
@@ -331,37 +334,7 @@ async function handleImportLibrary(req: Request) {
     }
 
     for (const book of books) {
-      await client.query(
-        `INSERT INTO books (
-          id, user_id, title, author, cover_url, status, tracking_mode,
-          page_count, current_page, chapter_count, current_chapter,
-          start_date, finish_date, finish_month, finish_year, genre, reaction, is_private, created_at
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, COALESCE($19::timestamptz, NOW())
-        )
-        ON CONFLICT (id) DO NOTHING`,
-        [
-          book.id,
-          identityUser.id,
-          book.title,
-          book.author,
-          book.coverUrl ?? null,
-          book.status,
-          book.trackingMode ?? null,
-          book.pageCount ?? null,
-          book.currentPage ?? null,
-          book.chapterCount ?? null,
-          book.currentChapter ?? null,
-          book.startDate ?? null,
-          book.finishDate ?? null,
-          book.finishMonth ?? null,
-          book.finishYear ?? null,
-          book.genre ?? null,
-          book.reaction ?? null,
-          book.isPrivate ?? false,
-          book.createdAt ?? null,
-        ],
-      )
+      await insertBook(client, identityUser.id, book)
     }
 
     const importedBookIds = new Set(books.map((book) => book.id))
@@ -392,6 +365,75 @@ async function handleImportLibrary(req: Request) {
   } finally {
     client.release()
   }
+}
+
+async function insertBook(
+  client: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  userId: string,
+  book: Book,
+) {
+  await client.query(
+    `INSERT INTO books (
+      id, user_id, title, author, cover_url, status, tracking_mode,
+      page_count, current_page, chapter_count, current_chapter,
+      start_date, finish_date, finish_month, finish_year, genre, reaction, is_private, created_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, COALESCE($19::timestamptz, NOW())
+    )
+    ON CONFLICT (id) DO NOTHING`,
+    [
+      book.id,
+      userId,
+      book.title,
+      book.author,
+      book.coverUrl ?? null,
+      book.status,
+      book.trackingMode ?? null,
+      book.pageCount ?? null,
+      book.currentPage ?? null,
+      book.chapterCount ?? null,
+      book.currentChapter ?? null,
+      book.startDate ?? null,
+      book.finishDate ?? null,
+      book.finishMonth ?? null,
+      book.finishYear ?? null,
+      book.genre ?? null,
+      book.reaction ?? null,
+      book.isPrivate ?? false,
+      book.createdAt ?? null,
+    ],
+  )
+}
+
+async function handleAppendLibrary(req: Request) {
+  const { identityUser, db, response } = await requireUser()
+  if (response || !identityUser || !db) return response!
+
+  const body = (await req.json().catch(() => ({}))) as { books?: unknown }
+  const incoming = sanitizeBooks(body.books).slice(0, 2000)
+  if (incoming.length === 0) return json({ books: [], added: 0, skipped: 0 })
+
+  const existing = await db.sql<{ title: string; author: string }>`
+    SELECT title, author FROM books WHERE user_id = ${identityUser.id}
+  `
+  const { added, skipped } = filterNewBooks(incoming, existing)
+  if (added.length === 0) return json({ books: [], added: 0, skipped })
+
+  const client = await db.pool.connect()
+  try {
+    await client.query('BEGIN')
+    for (const book of added) {
+      await insertBook(client, identityUser.id, book)
+    }
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+
+  return json({ books: added, added: added.length, skipped }, 201)
 }
 
 async function handlePeople() {
