@@ -125,7 +125,7 @@ Identity does not work under `netlify dev`. Test login on a deploy.
 
 ### Database
 
-`@netlify/database` is installed. Git continuous deployment is connected to this repo (`main`). The first deploy of a commit that includes this package provisions the database on Joey's personal team and applies `netlify/database/migrations`. Preview deploys get their own database branch.
+`@netlify/database` is installed. Git continuous deployment is connected to this repo (`main`). The Deploy Preview for this PR provisioned hosted Postgres on Joey's personal team and applied `netlify/database/migrations` (`users`, `books`, `reading_sessions`, `follows`, `follow_invites`) on the preview database branch. Production still runs `main` without that schema until this PR is merged.
 
 ## Deployment
 
