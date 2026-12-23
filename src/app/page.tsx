@@ -3,12 +3,12 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Book } from '@/lib/types';
-import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getMissedReadingDates, getSessions } from '@/lib/store';
+import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getSessions } from '@/lib/store';
 import { AccountMenu } from '@/components/AccountMenu';
 import { AmendMissedDays } from '@/components/AmendMissedDays';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
-import { labelMissedDate, localIsoDate, readingDateErrorMessage } from '@/lib/streak';
+import { labelMissedDate, localIsoDate, missedDayKind, readingDateErrorMessage } from '@/lib/streak';
 
 function StreakFlame({ active }: { active: boolean }) {
   return (
@@ -74,7 +74,7 @@ export default function Home() {
   const [showBookPicker, setShowBookPicker] = useState(false);
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [justLogged, setJustLogged] = useState<string | null>(null);
-  const [missedDates, setMissedDates] = useState<string[]>([]);
+  const [loggedDates, setLoggedDates] = useState<string[]>([]);
   const [savingDate, setSavingDate] = useState(false);
   const [amendError, setAmendError] = useState<string | null>(null);
   const [amendConfirmation, setAmendConfirmation] = useState<string | null>(null);
@@ -83,7 +83,6 @@ export default function Home() {
   const refreshReading = async () => {
     const stats = await getReadingStats();
     const alreadyRead = await hasReadToday();
-    const missed = await getMissedReadingDates();
     const books = await getCurrentlyReading();
     const sessions = await getSessions();
 
@@ -102,7 +101,7 @@ export default function Home() {
 
     setStreak(stats.currentStreak);
     setReadToday(alreadyRead);
-    setMissedDates(missed);
+    setLoggedDates([...new Set(sessions.map((session) => session.date))]);
     setCurrentBooks(books);
   };
 
@@ -163,13 +162,16 @@ export default function Home() {
   };
 
   const handleSelectBook = (book: Book, date = pendingDate || localIsoDate()) => {
-    setJustLogged(book.id);
+    if (date === localIsoDate()) {
+      setJustLogged(book.id);
+      window.setTimeout(() => setJustLogged(null), 2000);
+    }
     void logDate(date, book.id);
-    window.setTimeout(() => setJustLogged(null), 2000);
   };
 
   const handleMissedDate = (date: string) => {
     if (savingDate) return;
+    if (missedDayKind(date, loggedDates) !== 'missed') return;
     setAmendConfirmation(null);
     if (currentBooks.length <= 1) {
       void logDate(date, currentBooks[0]?.id);
@@ -221,7 +223,7 @@ export default function Home() {
         )}
 
         <AmendMissedDays
-          dates={missedDates}
+          loggedDates={loggedDates}
           saving={savingDate}
           error={amendError}
           confirmation={amendConfirmation}
@@ -232,7 +234,7 @@ export default function Home() {
       {/* Book Picker Modal */}
       {showBookPicker && (
         <div 
-          className="fixed inset-0 z-50 flex items-end justify-center"
+          className="fixed inset-0 z-[80] flex items-end justify-center"
           onClick={() => {
             setShowBookPicker(false);
             setPendingDate(null);

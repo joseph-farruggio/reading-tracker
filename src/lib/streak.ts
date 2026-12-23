@@ -84,6 +84,61 @@ export function missedDatesInWindow(logged: Iterable<string>, now = new Date()):
   return missed
 }
 
+export type CalendarCell = {
+  iso: string
+  inMonth: boolean
+}
+
+export type MissedDayKind = 'outside' | 'today' | 'logged' | 'missed'
+
+/** Sunday-start 6-week month grid, including adjacent-month days. */
+export function monthGrid(year: number, monthIndex: number): CalendarCell[] {
+  const startOffset = new Date(year, monthIndex, 1).getDay()
+  const cells: CalendarCell[] = []
+  for (let i = 0; i < 42; i += 1) {
+    const date = new Date(year, monthIndex, 1 - startOffset + i)
+    cells.push({
+      iso: localIsoDate(date),
+      inMonth: date.getMonth() === monthIndex,
+    })
+  }
+  return cells
+}
+
+/** Months that overlap the 7-day backfill window, oldest first. */
+export function windowMonths(now = new Date()): { year: number; monthIndex: number }[] {
+  const today = parseLocalIso(localIsoDate(now))
+  const oldest = parseLocalIso(oldestLoggableDate(localIsoDate(now)))
+  const months: { year: number; monthIndex: number }[] = []
+  let year = oldest.getFullYear()
+  let monthIndex = oldest.getMonth()
+  while (
+    year < today.getFullYear() ||
+    (year === today.getFullYear() && monthIndex <= today.getMonth())
+  ) {
+    months.push({ year, monthIndex })
+    monthIndex += 1
+    if (monthIndex > 11) {
+      monthIndex = 0
+      year += 1
+    }
+  }
+  return months
+}
+
+export function missedDayKind(
+  iso: string,
+  logged: Iterable<string>,
+  now = new Date(),
+): MissedDayKind {
+  if (!isIsoDate(iso)) return 'outside'
+  const today = localIsoDate(now)
+  if (iso > today || iso < oldestLoggableDate(today)) return 'outside'
+  if (new Set(logged).has(iso)) return 'logged'
+  if (iso === today) return 'today'
+  return 'missed'
+}
+
 export function labelMissedDate(iso: string, now = new Date()): string {
   const today = localIsoDate(now)
   if (iso === shiftIsoDate(today, -1)) return 'Yesterday'
