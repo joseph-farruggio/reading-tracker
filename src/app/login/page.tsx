@@ -129,6 +129,9 @@ export default function LoginPage() {
       <Link href="/" className="block text-center text-sm text-muted">
         Continue as guest
       </Link>
+      <Link href="/account" className="block text-center text-sm text-sage">
+        Import a Goodreads CSV
+      </Link>
     </div>
   );
 }

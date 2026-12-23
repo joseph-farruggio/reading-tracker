@@ -6,6 +6,7 @@ import { Book } from '@/lib/types';
 import { getReadingStats, hasReadToday, markReadOnDate, getCurrentlyReading, getMissedReadingDates, getSessions } from '@/lib/store';
 import { AccountMenu } from '@/components/AccountMenu';
 import { AmendMissedDays } from '@/components/AmendMissedDays';
+import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth';
 import { labelMissedDate, localIsoDate, readingDateErrorMessage } from '@/lib/streak';
 
@@ -179,10 +180,8 @@ export default function Home() {
   };
 
   return (
-    <div className="px-6 pt-16 space-y-10">
-      <div className="flex justify-end">
-        <AccountMenu />
-      </div>
+    <div className="px-6 pt-14 space-y-8">
+      <PageHeader title="Home" action={<AccountMenu />} />
       {/* Streak Hero */}
       <section className="text-center space-y-6 animate-fade-up">
         <div className="space-y-3">

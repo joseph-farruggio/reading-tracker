@@ -1,5 +1,6 @@
 'use client';
 
+import { filterNewBooks } from './csv-import';
 import { hydrateFinish, resolvedFinish } from './finish-date';
 import { LOCAL_BOOKS_KEY, LOCAL_MIGRATED_KEY, LOCAL_SESSIONS_KEY } from './local-import';
 import {
@@ -11,6 +12,7 @@ import {
 } from './streak';
 import { Book, ReadingSession, ReadingStats } from './types';
 import {
+  appendRemoteBooks,
   createRemoteSession,
   deleteRemoteBook,
   fetchBooks,
@@ -215,4 +217,27 @@ export async function getRecentActivity(): Promise<ReadingSession[]> {
 export async function getCurrentlyReading(): Promise<Book[]> {
   const books = await getBooks();
   return books.filter((book) => book.status === 'reading');
+}
+
+export async function importBooks(incoming: Book[]): Promise<{ added: Book[]; skipped: number }> {
+  const prepared = incoming.map((book) =>
+    hydrateFinish({
+      ...book,
+      id: book.id || generateId(),
+      createdAt: book.createdAt || new Date().toISOString(),
+    }),
+  );
+  const existing = await getBooks();
+  const { added, skipped } = filterNewBooks(prepared, existing);
+  if (added.length === 0) return { added: [], skipped };
+
+  if (remoteMode) {
+    const result = await appendRemoteBooks(added);
+    return { added: result.books, skipped: skipped + result.skipped };
+  }
+
+  const books = getLocalBooks();
+  books.push(...added);
+  setToStorage(LOCAL_BOOKS_KEY, books);
+  return { added, skipped };
 }
