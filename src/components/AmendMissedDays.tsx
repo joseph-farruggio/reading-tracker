@@ -11,6 +11,7 @@ import {
 } from '@/lib/streak';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const SHEET_MS = 280;
 
 function monthTitle(year: number, monthIndex: number) {
   return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(
@@ -31,19 +32,23 @@ export function AmendMissedDays({
   saving,
   error,
   confirmation,
-  onPick,
+  onConfirm,
 }: {
   loggedDates: string[];
   saving: boolean;
   error: string | null;
   confirmation: string | null;
-  onPick: (date: string) => void;
+  onConfirm: (dates: string[]) => void;
 }) {
   const [now, setNow] = useState<Date | null>(null);
-  const [open, setOpen] = useState(false);
+  const [present, setPresent] = useState(false);
+  const [entered, setEntered] = useState(false);
   const [monthCursor, setMonthCursor] = useState(0);
+  const [selected, setSelected] = useState<string[]>([]);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
+  const afterCloseRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     startTransition(() => {
@@ -57,57 +62,99 @@ export function AmendMissedDays({
   );
   const months = useMemo(() => (now ? windowMonths(now) : []), [now]);
 
-  const close = useCallback(() => {
-    setOpen(false);
-    triggerRef.current?.focus();
+  const finishClose = useCallback(() => {
+    if (!closingRef.current) return;
+    closingRef.current = false;
+    setPresent(false);
+    setSelected([]);
+    const after = afterCloseRef.current;
+    afterCloseRef.current = null;
+    after?.();
+    triggerRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const dismiss = useCallback((onClosed?: () => void) => {
+    if (!present || closingRef.current) return;
+    closingRef.current = true;
+    afterCloseRef.current = onClosed ?? null;
+    setEntered(false);
+  }, [present]);
+
   const openCalendar = () => {
+    if (present || closingRef.current) return;
+    setSelected([]);
     setMonthCursor(Math.max(0, months.length - 1));
-    setOpen(true);
+    setPresent(true);
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!present) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        if (!closingRef.current) setEntered(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [present]);
+
+  useEffect(() => {
+    if (!present || entered || !closingRef.current) return;
+    const timeout = window.setTimeout(finishClose, SHEET_MS + 20);
+    return () => window.clearTimeout(timeout);
+  }, [present, entered, finishClose]);
+
+  useEffect(() => {
+    if (!present) return;
     dialogRef.current?.focus();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') dismiss();
     };
     window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, close]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [present, dismiss]);
 
-  if (missed.length === 0 && !confirmation && !error) return null;
+  if (!present && missed.length === 0 && !confirmation && !error) return null;
 
   const month = months[Math.min(monthCursor, Math.max(months.length - 1, 0))];
   const cells = month && now ? monthGrid(month.year, month.monthIndex) : [];
   const canGoBack = monthCursor > 0;
   const canGoForward = monthCursor < months.length - 1;
 
-  const pick = (iso: string) => {
+  const toggle = (iso: string) => {
     if (!now || saving || missedDayKind(iso, loggedDates, now) !== 'missed') return;
-    close();
-    onPick(iso);
+    setSelected((current) =>
+      current.includes(iso) ? current.filter((date) => date !== iso) : [...current, iso],
+    );
   };
 
-  const sheet = open && now && month ? (
+  const confirm = () => {
+    const dates = selected.filter(
+      (iso) => now && missedDayKind(iso, loggedDates, now) === 'missed',
+    );
+    dismiss(() => {
+      if (dates.length > 0) onConfirm(dates);
+    });
+  };
+
+  const sheet = present && now && month ? (
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center"
-      onClick={close}
+      onClick={() => dismiss()}
     >
-      <div className="absolute inset-0 bg-ink/40 dark:bg-black/60 backdrop-blur-sm animate-fade-in" />
+      <div
+        className={`missed-sheet-scrim absolute inset-0 bg-ink/40 dark:bg-black/60 backdrop-blur-sm ${entered ? 'is-open' : ''}`}
+      />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="missed-day-title"
         tabIndex={-1}
-        className="relative w-full max-w-[420px] max-h-[90dvh] overflow-y-auto bg-cream dark:bg-ink-light rounded-t-3xl px-5 pt-5 pb-10 animate-slide-up outline-none"
+        className={`missed-sheet-panel relative w-full max-w-[420px] max-h-[90dvh] overflow-y-auto bg-cream dark:bg-ink-light rounded-t-3xl px-5 pt-5 pb-10 outline-none ${entered ? 'is-open' : ''}`}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="w-12 h-1 bg-muted/30 rounded-full mx-auto mb-5" />
@@ -166,16 +213,24 @@ export function AmendMissedDays({
             const label = dateLabel(cell.iso);
 
             if (kind === 'missed') {
+              const isSelected = selected.includes(cell.iso);
               return (
                 <button
                   key={cell.iso}
                   type="button"
                   disabled={saving}
-                  aria-label={label}
-                  onClick={() => pick(cell.iso)}
+                  aria-label={isSelected ? `${label}, selected` : label}
+                  aria-pressed={isSelected}
+                  onClick={() => toggle(cell.iso)}
                   className={`h-11 flex items-center justify-center disabled:opacity-50 ${faded ? 'opacity-70' : ''}`}
                 >
-                  <span className="w-10 h-10 flex items-center justify-center rounded-full text-[15px] font-medium tabular-nums text-ink dark:text-cream hover:bg-ink/5 dark:hover:bg-white/8 active:scale-95 transition-all">
+                  <span
+                    className={`w-10 h-10 flex items-center justify-center rounded-full text-[15px] font-medium tabular-nums active:scale-95 transition-all ${
+                      isSelected
+                        ? 'bg-ink dark:bg-cream text-cream dark:text-ink'
+                        : 'text-ink dark:text-cream hover:bg-ink/5 dark:hover:bg-white/8'
+                    }`}
+                  >
                     {day}
                   </span>
                 </button>
@@ -216,8 +271,13 @@ export function AmendMissedDays({
         <p className="mt-4 text-center text-xs text-muted">Last 7 days only</p>
         <button
           type="button"
-          onClick={close}
-          className="mt-3 w-full py-3 text-sm font-medium text-muted hover:text-ink dark:hover:text-cream transition-colors"
+          onClick={confirm}
+          disabled={saving}
+          className={`mt-3 w-full py-3 text-sm font-medium transition-colors disabled:opacity-50 ${
+            selected.length > 0
+              ? 'text-sage hover:text-sage-light'
+              : 'text-muted hover:text-ink dark:hover:text-cream'
+          }`}
         >
           Done
         </button>
@@ -233,7 +293,7 @@ export function AmendMissedDays({
           type="button"
           disabled={saving}
           aria-haspopup="dialog"
-          aria-expanded={open}
+          aria-expanded={present}
           onClick={openCalendar}
           className="text-xs tracking-wide text-muted uppercase hover:text-ink dark:hover:text-cream disabled:opacity-50 transition-colors"
         >
