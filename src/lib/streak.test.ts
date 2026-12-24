@@ -6,11 +6,14 @@ import {
   labelMissedDate,
   localIsoDate,
   missedDatesInWindow,
+  missedDayKind,
+  monthGrid,
   oldestLoggableDate,
   readingDateError,
   readingDateErrorMessage,
   serverReadingDateError,
   shiftIsoDate,
+  windowMonths,
 } from './streak.ts'
 
 const eveningChicago = new Date(2026, 11, 22, 21, 0, 0)
@@ -86,4 +89,34 @@ test('server allows one-day timezone slack, still blocks 2019 and far-future dat
 test('shiftIsoDate crosses month boundaries', () => {
   assert.equal(shiftIsoDate('2026-12-01', -1), '2026-11-30')
   assert.equal(shiftIsoDate('2027-01-01', -1), '2026-12-31')
+})
+
+test('month grid is Sunday-start and includes adjacent-month days', () => {
+  const december = monthGrid(2026, 11)
+  assert.equal(december.length, 42)
+  assert.deepEqual(december[0], { iso: '2026-11-29', inMonth: false })
+  assert.deepEqual(december[2], { iso: '2026-12-01', inMonth: true })
+  assert.deepEqual(december[32], { iso: '2026-12-31', inMonth: true })
+  assert.deepEqual(december[33], { iso: '2027-01-01', inMonth: false })
+})
+
+test('window months include the previous month when the 7-day window crosses it', () => {
+  assert.deepEqual(windowMonths(eveningChicago), [{ year: 2026, monthIndex: 11 }])
+  assert.deepEqual(windowMonths(new Date(2027, 0, 2, 12, 0, 0)), [
+    { year: 2026, monthIndex: 11 },
+    { year: 2027, monthIndex: 0 },
+  ])
+})
+
+test('missed day kinds honor the 7-day window and never invent dates', () => {
+  const logged = ['2026-12-22', '2026-12-20', '2026-12-16']
+  assert.equal(missedDayKind('2026-12-21', logged, eveningChicago), 'missed')
+  assert.equal(missedDayKind('2026-12-19', logged, eveningChicago), 'missed')
+  assert.equal(missedDayKind('2026-12-20', logged, eveningChicago), 'logged')
+  assert.equal(missedDayKind('2026-12-22', logged, eveningChicago), 'logged')
+  assert.equal(missedDayKind('2026-12-22', ['2026-12-20'], eveningChicago), 'today')
+  assert.equal(missedDayKind('2026-12-15', logged, eveningChicago), 'outside')
+  assert.equal(missedDayKind('2026-12-23', logged, eveningChicago), 'outside')
+  assert.equal(missedDayKind('2019-01-01', logged, eveningChicago), 'outside')
+  assert.equal(missedDayKind('not-a-date', logged, eveningChicago), 'outside')
 })
